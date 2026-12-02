@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"time"
 
+	"tinygo.org/x/drivers/lora"
 	"tinygo.org/x/wireless/examples/lora/lorawan/common"
-	"tinygo.org/x/wireless/lora"
 	"tinygo.org/x/wireless/lora/lorawan"
 	"tinygo.org/x/wireless/lora/lorawan/region"
 )

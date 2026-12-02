@@ -26,7 +26,10 @@ var (
 )
 
 func newRadioControl() sx126x.RadioController {
-	return sx126x.NewRadioControl(nssPin, busyPin, dio1Pin, rxPin, txLowPin, txHighPin)
+	for _, p := range []machine.Pin{rxPin, txLowPin, txHighPin} {
+		p.Configure(machine.PinConfig{Mode: machine.PinOutput})
+	}
+	return sx126x.NewRadioControl(nssPin, busyPin, risingEdge(dio1Pin), rxPin, txLowPin, txHighPin)
 }
 
 // do sx126x setup here
@@ -35,7 +38,9 @@ func SetupLora() (lora.Radio, error) {
 	loraRadio.SetDeviceType(sx126x.DEVICE_TYPE_SX1262)
 
 	// Create radio controller for target
-	loraRadio.SetRadioController(newRadioControl())
+	if err := loraRadio.SetRadioController(newRadioControl()); err != nil {
+		return nil, err
+	}
 
 	if state := loraRadio.DetectDevice(); !state {
 		return nil, errRadioNotFound

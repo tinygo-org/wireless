@@ -21,17 +21,15 @@ var (
 
 var spi = machine.SPI3
 
-func newRadioControl() sx126x.RadioController {
-	return sx126x.NewRadioControl()
-}
-
 // do sx126x setup here
 func SetupLora() (lora.Radio, error) {
 	loraRadio = sx126x.New(spi)
 	loraRadio.SetDeviceType(sx126x.DEVICE_TYPE_SX1262)
 
 	// Create radio controller for target
-	loraRadio.SetRadioController(newRadioControl())
+	if err := loraRadio.SetRadioController(newRadioControl()); err != nil {
+		return nil, err
+	}
 
 	if state := loraRadio.DetectDevice(); !state {
 		return nil, errRadioNotFound

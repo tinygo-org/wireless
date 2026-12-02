@@ -27,7 +27,9 @@ func SetupLora() (lora.Radio, error) {
 	spi.Configure(machine.SPIConfig{Frequency: 500000, Mode: 0})
 
 	loraRadio = sx127x.New(spi, rstPin)
-	loraRadio.SetRadioController(sx127x.NewRadioControl(csPin, dio0Pin, dio1Pin))
+	if err := loraRadio.SetRadioController(sx127x.NewRadioControl(csPin, risingEdge(dio0Pin), risingEdge(dio1Pin))); err != nil {
+		return nil, err
+	}
 	loraRadio.Reset()
 
 	if state := loraRadio.DetectDevice(); !state {

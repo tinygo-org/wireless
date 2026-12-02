@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"tinygo.org/x/wireless/lora"
+	"tinygo.org/x/drivers/lora"
 	"tinygo.org/x/wireless/lora/lorawan/region"
 )
 

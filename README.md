@@ -84,6 +84,8 @@ Long Range (LoRa)
 
 https://en.wikipedia.org/wiki/LoRa
 
+The LoRa radio types are in [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinygo.org/x/drivers/lora).
+
 ### LoRaWAN
 
 Long Range Wide Area Networking (LoRaWAN)

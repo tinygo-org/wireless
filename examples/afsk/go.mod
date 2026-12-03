@@ -7,7 +7,7 @@ replace tinygo.org/x/wireless => ../..
 replace tinygo.org/x/wireless/examples/audio => ../audio
 
 require (
-	tinygo.org/x/drivers v0.37.1-0.20261202200853-9ae1d9f7c379
+	tinygo.org/x/drivers v0.37.1-0.20261203110501-7b93c90bbf6a
 	tinygo.org/x/wireless v0.0.0-20260121153201-f0d8647de68c
 	tinygo.org/x/wireless/examples/audio v0.0.0-00010101000000-000000000000
 )

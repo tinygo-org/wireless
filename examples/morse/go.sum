@@ -18,5 +18,5 @@ golang.org/x/sys v0.40.0 h1:DBZZqJ2Rkml6QMQsZywtnjnnGvHza6BTfYFWY9kjEWQ=
 golang.org/x/sys v0.40.0/go.mod h1:OgkHotnGiDImocRcuBABYBEXf8A9a87e/uXjp9XT3ks=
 gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
 gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=
-tinygo.org/x/drivers v0.37.1-0.20261202200853-9ae1d9f7c379 h1:cQNdMhBOt+HAAWi0XIwkqwHsMEzX2J2UCsByDr3q2ZU=
-tinygo.org/x/drivers v0.37.1-0.20261202200853-9ae1d9f7c379/go.mod h1:hi/x7sI5+PeNoRg/QbS21oxdsT7mcI3amFr+WvZmrzA=
+tinygo.org/x/drivers v0.37.1-0.20261203110501-7b93c90bbf6a h1:EzqreD0s6g14DmYwUHl4wcxu2xv6/3wD7jgK1yL56Vs=
+tinygo.org/x/drivers v0.37.1-0.20261203110501-7b93c90bbf6a/go.mod h1:hi/x7sI5+PeNoRg/QbS21oxdsT7mcI3amFr+WvZmrzA=

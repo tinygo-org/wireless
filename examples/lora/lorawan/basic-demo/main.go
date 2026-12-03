@@ -77,6 +77,8 @@ func main() {
 		lorawan.UseRegionSettings(region.EU868())
 	case "US915":
 		lorawan.UseRegionSettings(region.US915())
+	case "WW2G4":
+		lorawan.UseRegionSettings(region.WW2G4())
 	default:
 		lorawan.UseRegionSettings(region.EU868())
 	}

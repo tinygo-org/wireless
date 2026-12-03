@@ -33,6 +33,14 @@ tinygo flash -target pybadge -tags featherwing -ldflags="-X main.reg=EU868" ./ex
 tinygo flash -target lorae5 -ldflags="-X main.reg=US915" ./examples/lora/lorawan/basic-demo
 ```
 
+## LilyGo T3-S3 with SX1280 for the WW2G4 region
+
+Change the pins in common/sx128x.go for other boards.
+
+```
+tinygo flash -target esp32s3-generic -tags sx128x -ldflags="-X main.reg=WW2G4" ./examples/lora/lorawan/basic-demo
+```
+
 
 ## Enable debugging
 

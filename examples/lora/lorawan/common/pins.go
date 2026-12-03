@@ -1,4 +1,4 @@
-//go:build featherwing || lgt92 || (sx126x && !stm32wlx)
+//go:build featherwing || lgt92 || sx128x || (sx126x && !stm32wlx)
 
 package common
 

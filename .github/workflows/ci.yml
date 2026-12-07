@@ -1,0 +1,79 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test -coverprofile=coverage.out ./...
+
+      - name: Coverage report
+        run: |
+          {
+            echo "## Coverage"
+            echo
+            echo "Total: $(go tool cover -func=coverage.out | tail -1 | awk '{print $NF}')"
+            echo
+            echo '<details><summary>Per function</summary>'
+            echo
+            echo '```'
+            go tool cover -func=coverage.out
+            echo '```'
+            echo '</details>'
+          } >> "$GITHUB_STEP_SUMMARY"
+          go tool cover -html=coverage.out -o coverage.html
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: |
+            coverage.out
+            coverage.html
+
+      - name: Publish coverage badge
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          pct=$(go tool cover -func=coverage.out | tail -1 | awk '{print $NF}' | tr -d '%')
+          color=red
+          if awk "BEGIN{exit !($pct >= 80)}"; then color=brightgreen
+          elif awk "BEGIN{exit !($pct >= 60)}"; then color=yellow
+          fi
+          mkdir badge && cd badge
+          echo "{\"schemaVersion\":1,\"label\":\"coverage\",\"message\":\"$pct%\",\"color\":\"$color\"}" > coverage.json
+          git init -q -b badges
+          git config user.name github-actions
+          git config user.email github-actions@users.noreply.github.com
+          git add coverage.json
+          git commit -q -m "Update coverage badge"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" badges
+
+  tinygo:
+    runs-on: ubuntu-latest
+    container: tinygo/tinygo-dev:latest
+    env:
+      # Git in the container may not trust the checkout, and the tests need no VCS stamp.
+      GOFLAGS: -buildvcs=false
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Test
+        run: tinygo test $(go list ./... | grep -v /examples/)

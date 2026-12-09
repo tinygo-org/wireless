@@ -1,4 +1,4 @@
-//go:build !xiao_esp32c6
+//go:build !xiao_esp32c6 && !xiao_esp32c5
 
 package main
 

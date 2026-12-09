@@ -1,4 +1,6 @@
 // This example scans all IEEE 802.15.4 channels and prints each PAN it finds.
+// It runs on the ESP32-C6 and ESP32-C5.
+//
 // tinygo flash -target xiao-esp32c6 -monitor .
 package main
 

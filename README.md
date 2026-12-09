@@ -120,6 +120,6 @@ https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
 
 ## Supported Radios
 
-- ESP32-C6 IEEE 802.15.4 radio, using [espradio](https://github.com/tinygo-org/espradio)
+- ESP32-C6 and ESP32-C5 IEEE 802.15.4 radio, using [espradio](https://github.com/tinygo-org/espradio)
 - si5351
 - SX126X

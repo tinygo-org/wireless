@@ -15,9 +15,13 @@ https://meshtastic.org/docs/overview/mesh-algo/
 
 Not yet supported: PKI direct messages, MQTT, admin messages and telemetry.
 
+Without `NodeNum` the node picks a random number at each start, and other nodes then list it again as a new node. `NodeNumFrom` makes a stable one from a unique ID.
+
 ## Radios
 
 Uses the LoRa radio types from [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinygo.org/x/drivers/lora), such as the SX126x, SX127x, SX128x and STM32WLx.
+
+Pass a long timeout to `Process`, such as a minute. The SX127x driver drops a packet that is still arriving when `Rx` times out, so short timeouts lose packets.
 
 The sync word is 0x2B. The SX126x driver takes it in register form, which is the default. Set `Config.SyncWord` to `meshtastic.SyncWord` for the SX127x.
 
@@ -25,9 +29,10 @@ The sync word is 0x2B. The SX126x driver takes it in register form, which is the
 
 ```go
 node, err := meshtastic.New(radio, meshtastic.Config{
-	Region: &meshtastic.US,
-	Preset: meshtastic.LongFast,
-	User:   meshtastic.User{LongName: "TinyGo", ShortName: "TG"},
+	NodeNum: meshtastic.NodeNumFrom(machine.DeviceID()),
+	Region:  &meshtastic.US,
+	Preset:  meshtastic.LongFast,
+	User:    meshtastic.User{LongName: "TinyGo", ShortName: "TG"},
 })
 if err != nil {
 	return err
@@ -40,7 +45,7 @@ node.Handle(meshtastic.PortText, func(h *meshtastic.Header, d *meshtastic.Data) 
 node.SendNodeInfo(meshtastic.Broadcast, true)
 node.SendText(meshtastic.Broadcast, "hello mesh")
 for {
-	node.Process(time.Second)
+	node.Process(time.Minute)
 }
 ```
 

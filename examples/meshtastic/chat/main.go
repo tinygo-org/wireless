@@ -14,7 +14,12 @@ var (
 	name = "TinyGo"
 )
 
-const nodeInfoInterval = 15 * time.Minute
+const (
+	nodeInfoInterval = 15 * time.Minute
+	// listen is long since the SX127x driver drops a packet that is still
+	// arriving when Rx times out.
+	listen = time.Minute
+)
 
 func main() {
 	time.Sleep(2 * time.Second)
@@ -31,6 +36,7 @@ func main() {
 	}
 
 	node, err := meshtastic.New(radio, meshtastic.Config{
+		NodeNum:  nodeNum(),
 		Region:   region,
 		Preset:   meshtastic.LongFast,
 		SyncWord: syncWord,
@@ -65,7 +71,7 @@ func main() {
 				println("send error:", err.Error())
 			}
 		}
-		if err := node.Process(time.Second); err != nil {
+		if err := node.Process(listen); err != nil {
 			println("radio error:", err.Error())
 		}
 	}

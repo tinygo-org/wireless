@@ -30,7 +30,7 @@ const (
 
 // Config sets up a Node. The zero value is a client on the US LongFast channel.
 type Config struct {
-	NodeNum       uint32   // 0 picks a random one
+	NodeNum       uint32   // 0 picks a random one, see NodeNumFrom for a stable one
 	Region        *Region  // nil is US
 	Preset        Preset   // modem preset
 	Slot          uint32   // frequency slot from 1, 0 picks it from the channel name
@@ -88,9 +88,7 @@ func New(radio lora.Radio, cfg Config) (*Node, error) {
 	if cfg.NodeNum == 0 {
 		cfg.NodeNum = binary.LittleEndian.Uint32(seed[0:])
 	}
-	if cfg.NodeNum < numReserved || cfg.NodeNum == Broadcast {
-		cfg.NodeNum ^= 0x80000000 | numReserved
-	}
+	cfg.NodeNum = validNodeNum(cfg.NodeNum)
 	if cfg.Region == nil {
 		cfg.Region = &US
 	}
@@ -145,6 +143,25 @@ func slotTime(m Modem, wide bool) time.Duration {
 		cad = 4 * sym
 	}
 	return cad + 7600*time.Microsecond
+}
+
+// NodeNumFrom returns a node number from a unique ID such as machine.DeviceID,
+// so the node keeps its number after a restart. It is the FNV-1a hash of id.
+func NodeNumFrom(id []byte) uint32 {
+	h := uint32(2166136261)
+	for _, b := range id {
+		h ^= uint32(b)
+		h *= 16777619
+	}
+	return validNodeNum(h)
+}
+
+// validNodeNum moves n off the reserved numbers and the broadcast address.
+func validNodeNum(n uint32) uint32 {
+	if n < numReserved || n == Broadcast {
+		n ^= 0x80000000 | numReserved
+	}
+	return n
 }
 
 // NodeNum returns the node number.

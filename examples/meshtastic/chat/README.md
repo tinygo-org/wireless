@@ -10,6 +10,8 @@ node !a1b2c3d4 is Base Station
 !a1b2c3d4 says: hello
 ```
 
+The node number comes from the chip ID, so it stays the same after a restart. On chips without `machine.DeviceID`, such as the ESP32-S3, it is random at each start.
+
 Set the region with `-ldflags="-X main.reg=EU_868"` and the name with `-X main.name=...`. The region names are the ones from the Meshtastic app, such as US, EU_868, EU_433, ANZ and LORA_24.
 
 ## Building

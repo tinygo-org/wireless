@@ -2,6 +2,7 @@ package meshtastic
 
 import (
 	"errors"
+	"hash/fnv"
 	"testing"
 	"time"
 
@@ -345,5 +346,18 @@ func TestNewID(t *testing.T) {
 	n.nextID = 0xffffffff
 	if n.newID() != 1 {
 		t.Error("zero ID")
+	}
+}
+
+func TestNodeNumFrom(t *testing.T) {
+	id := []byte{1, 2, 3, 4, 5, 6, 7, 8}
+	h := fnv.New32a()
+	h.Write(id)
+	if got := NodeNumFrom(id); got != h.Sum32() || got != NodeNumFrom(id) {
+		t.Errorf("got %x want %x", got, h.Sum32())
+	}
+	// FNV-1a of the empty input is above the reserved numbers.
+	if got := NodeNumFrom(nil); got != 2166136261 {
+		t.Errorf("got %x", got)
 	}
 }

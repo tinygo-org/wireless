@@ -75,6 +75,7 @@ func main() {
 | [IEEE 802.15.4](ieee802154) | `ieee802154` | MAC layer for the low power radio standard under Zigbee and Thread |
 | [LoRaWAN](lora/lorawan) | `lora/lorawan` | Long Range Wide Area Networking |
 | [Morse](morse) | `morse` | Morse code |
+| [Thread](thread) | `thread` | Thread 1.1 minimal end device |
 | [U4B](u4b) | `u4b` | Telemetry over WSPR |
 | [WSPR](wspr) | `wspr` | Weak Signal Propagation Reporter |
 | [Zigbee](zigbee) | `zigbee` | Zigbee 3.0 end device |
@@ -93,7 +94,7 @@ https://en.wikipedia.org/wiki/Frequency-shift_keying
 
 ### IEEE 802.15.4
 
-The MAC layer of IEEE 802.15.4, the low power radio standard under Zigbee and Thread. It has the frame format, CSMA-CA, active scan, association and data polling.
+The MAC layer of IEEE 802.15.4, the low power radio standard under Zigbee and Thread. It has the frame format, frame security, CSMA-CA, active scan, association and data polling.
 
 https://en.wikipedia.org/wiki/IEEE_802.15.4
 
@@ -116,6 +117,12 @@ https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 Morse code
 
 https://en.wikipedia.org/wiki/Morse_code#Amateur_radio
+
+### Thread
+
+A Thread 1.1 minimal end device that is always on, built on the IEEE 802.15.4 MAC. It attaches to a network such as one from an OpenThread Border Router, and sends and receives UDP.
+
+https://en.wikipedia.org/wiki/Thread_(network_protocol)
 
 ### U4B
 

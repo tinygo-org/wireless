@@ -12,6 +12,14 @@ AFSK, FSK4, Morse and WSPR only transmit. Add receive support for radios that ca
 - Router
 - More ZCL clusters
 
+## Thread
+
+- Joining with commissioning
+- Sleepy end device
+- Router
+- CoAP
+- Multicast with IP in IP
+
 ## More Protocols
 
 The following protocols are of interest, but still await implementation:
@@ -57,9 +65,3 @@ https://en.wikipedia.org/wiki/Slow-scan_television
 SSDV (Slow Scan Digital Video)
 
 https://ukhas.org.uk/doku.php?id=guides%3Assdv
-
-### Thread
-
-Thread, an IPv6 mesh network built on IEEE 802.15.4
-
-https://en.wikipedia.org/wiki/Thread_(network_protocol)

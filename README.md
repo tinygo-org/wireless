@@ -74,6 +74,7 @@ func main() {
 | [FSK4](fsk4) | `fsk4` | 4-level Frequency-Shift Keying |
 | [IEEE 802.15.4](ieee802154) | `ieee802154` | MAC layer for the low power radio standard under Zigbee and Thread |
 | [LoRaWAN](lora/lorawan) | `lora/lorawan` | Long Range Wide Area Networking |
+| [Meshtastic](meshtastic) | `meshtastic` | Meshtastic client node over LoRa |
 | [Morse](morse) | `morse` | Morse code |
 | [Thread](thread) | `thread` | Thread 1.1 minimal end device |
 | [U4B](u4b) | `u4b` | Telemetry over WSPR |

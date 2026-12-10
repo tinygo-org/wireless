@@ -80,6 +80,12 @@ Frequency-shift keying (FSK4)
 
 https://en.wikipedia.org/wiki/Frequency-shift_keying
 
+### IEEE 802.15.4
+
+The MAC layer of IEEE 802.15.4, the low power radio standard under Zigbee and Thread. It has the frame format, CSMA-CA, active scan, association and data polling.
+
+https://en.wikipedia.org/wiki/IEEE_802.15.4
+
 ### LoRa
 
 Long Range (LoRa)
@@ -114,5 +120,6 @@ https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
 
 ## Supported Radios
 
+- ESP32-C6 and ESP32-C5 IEEE 802.15.4 radio, using [espradio](https://github.com/tinygo-org/espradio)
 - si5351
 - SX126X

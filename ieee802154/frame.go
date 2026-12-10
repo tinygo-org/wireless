@@ -73,8 +73,7 @@ func ExtAddress(pan uint16, ext uint64) Address {
 	return Address{Mode: AddrExt, PANID: pan, Ext: ext}
 }
 
-// Security is the auxiliary security header, section 9.4. The MAC does not
-// encrypt or decrypt, it only reads and writes this header.
+// Security is the auxiliary security header, section 9.4.
 type Security struct {
 	Level        uint8
 	KeyIDMode    uint8
@@ -338,6 +337,7 @@ type Frame struct {
 	Payload []byte
 	RSSI    int8
 	LQI     uint8
+	raw     []byte
 }
 
 // Decode reads a frame without its FCS.
@@ -347,6 +347,7 @@ func (f *Frame) Decode(b []byte) error {
 		return err
 	}
 	f.Payload = b[n:]
+	f.raw = b
 	return nil
 }
 

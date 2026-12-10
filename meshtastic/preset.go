@@ -97,6 +97,15 @@ func (p Preset) Modem(wide bool) Modem {
 	return m
 }
 
+// lowDataRate turns on low data rate optimization for symbols of 16 ms or more,
+// see section 6.1.1.4 of the SX1261/2 datasheet.
+func (m Modem) lowDataRate() uint8 {
+	if uint64(1<<m.SpreadingFactor)*1000 >= 16*uint64(m.BandwidthHz) {
+		return lora.LowDataRateOptimizeOn
+	}
+	return lora.LowDataRateOptimizeOff
+}
+
 type bandwidth struct {
 	hz   uint32
 	code uint8

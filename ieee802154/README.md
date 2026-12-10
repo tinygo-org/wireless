@@ -7,6 +7,7 @@ https://en.wikipedia.org/wiki/IEEE_802.15.4
 ## Features
 
 - Frame encode and decode
+- Frame security with CCM*
 - CSMA-CA
 - Active scan for PANs
 - Association with a coordinator

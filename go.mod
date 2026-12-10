@@ -4,6 +4,7 @@ go 1.25.3
 
 require (
 	github.com/chewxy/math32 v1.11.1
+	github.com/soypat/lneto v0.4.0
 	tinygo.org/x/drivers v0.37.1-0.20261203110501-7b93c90bbf6a
 )
 

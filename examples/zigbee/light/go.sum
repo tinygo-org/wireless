@@ -1,0 +1,4 @@
+github.com/soypat/lneto v0.4.0 h1:oBTcMnhEIBERXmAfwK4uDpItRaF7RiT1K2pljFVxtQc=
+github.com/soypat/lneto v0.4.0/go.mod h1:Be5PjwoYukvHFiUXxpYi8+ppH2F/gw/vjGBvFdv+Ti8=
+tinygo.org/x/espradio v0.6.1-0.20261210112427-b635473fbbda h1:IPaL1TsINNnjp+Aob7zRNftSevXYL5wDzyplqrQMfO4=
+tinygo.org/x/espradio v0.6.1-0.20261210112427-b635473fbbda/go.mod h1:2SwdQCIZTp+TshZXtf89YHNbM7mMVtAGmg/v056XSx0=

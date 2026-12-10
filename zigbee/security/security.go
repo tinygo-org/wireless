@@ -2,7 +2,11 @@
 // 05-3474-23 chapter 4.5 and annexes A and B.
 package security
 
-import "errors"
+import (
+	"errors"
+
+	"tinygo.org/x/wireless/ieee802154"
+)
 
 var (
 	ErrMIC      = errors.New("zigbee: bad MIC")
@@ -112,7 +116,7 @@ func Seal(b Block, frame []byte, auxOff, payOff int, src uint64) ([]byte, error)
 	nonce(&n, src, getU32(frame[auxOff+1:]), ctrl)
 	frame[auxOff] = ctrl&^7 | Level
 	out := frame[:len(frame)+MICLen]
-	ccmSeal(b, &n, frame[:payOff], frame[payOff:], out[len(frame):])
+	ieee802154.SealCCM(b, &n, frame[:payOff], frame[payOff:], out[len(frame):])
 	frame[auxOff] = ctrl &^ 7
 	return out, nil
 }
@@ -128,7 +132,7 @@ func Open(b Block, frame []byte, auxOff, payOff int, src uint64) ([]byte, error)
 	nonce(&n, src, getU32(frame[auxOff+1:]), ctrl)
 	frame[auxOff] = ctrl&^7 | Level
 	end := len(frame) - MICLen
-	ok := ccmOpen(b, &n, frame[:payOff], frame[payOff:end], frame[end:])
+	ok := ieee802154.OpenCCM(b, &n, frame[:payOff], frame[payOff:end], frame[end:])
 	frame[auxOff] = ctrl
 	if !ok {
 		return nil, ErrMIC

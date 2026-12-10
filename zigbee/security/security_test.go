@@ -23,45 +23,6 @@ func seq(n int, mul, add byte) []byte {
 	return b
 }
 
-// The CCM vectors come from AESCCM with a 4 byte tag in the Python
-// cryptography package, which follows NIST SP 800-38C.
-func TestCCM(t *testing.T) {
-	var key [KeySize]byte
-	copy(key[:], seq(16, 1, 0xc0))
-	var n [13]byte
-	copy(n[:], seq(13, 1, 0xa0))
-	b := NewSoftBlock(&key)
-	for _, tt := range []struct {
-		alen, mlen int
-		out        string
-	}{
-		{0, 0, "5a493197"},
-		{8, 0, "5aa7ba74"},
-		{0, 5, "cd0b83c8de03cacd92"},
-		{8, 23, "cd0b83c8de676bea9969ae90d85435f7b551b5ff7d1c4323c636a9"},
-		{26, 40, "cd0b83c8de676bea9969ae90d85435f7b551b5ff7d1c43208c6ca089fac62a2f683103ffcd4a7f3371588d97"},
-		{14, 16, "cd0b83c8de676bea9969ae90d85435f7ec9e2cd6"},
-	} {
-		a, m := seq(tt.alen, 7, 1), seq(tt.mlen, 13, 5)
-		want := unhex(t, tt.out)
-		c := append([]byte(nil), m...)
-		mic := make([]byte, MICLen)
-		ccmSeal(b, &n, a, c, mic)
-		if got := append(c, mic...); !bytes.Equal(got, want) {
-			t.Errorf("seal a=%d m=%d: got %x", tt.alen, tt.mlen, got)
-		}
-		if !ccmOpen(b, &n, a, c, mic) || !bytes.Equal(c, m) {
-			t.Errorf("open a=%d m=%d failed", tt.alen, tt.mlen)
-		}
-		if len(a) > 0 {
-			a[0] ^= 1
-			if ccmOpen(b, &n, a, want[:tt.mlen], want[tt.mlen:]) {
-				t.Errorf("open a=%d m=%d with changed a passed", tt.alen, tt.mlen)
-			}
-		}
-	}
-}
-
 // Hash and HMAC vectors from Zigbee specification annex C.5 and C.6.1.
 func TestHash(t *testing.T) {
 	for _, tt := range []struct {

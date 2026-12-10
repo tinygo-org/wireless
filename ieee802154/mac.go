@@ -143,12 +143,47 @@ func (m *MAC) Send(h *Header, payload []byte) error {
 	if err != nil {
 		return err
 	}
+	return m.transmit(m.tx[:n], h.AckRequest)
+}
+
+// SendSecured is Send with frame security, section 9.2.1. h.Security holds
+// the level, key ID and frame counter, and b holds the key.
+func (m *MAC) SendSecured(h *Header, payload []byte, b Block) error {
+	h.SecurityEnabled = true
+	level := h.Security.Level
+	mic := MICLen(level)
+	if level == 0 || h.Version == Version2003 {
+		return ErrSecurityLevel
+	}
+	if !h.NoSequence {
+		h.Seq = m.seq
+		m.seq++
+	}
+	if h.Len()+len(payload)+mic > MaxFrame {
+		return ErrFrameTooLong
+	}
+	hn, err := h.Encode(m.tx[:])
+	if err != nil {
+		return err
+	}
+	end := hn + copy(m.tx[hn:], payload)
+	nonce := Nonce(m.ext, h.Security.FrameCounter, level)
+	a, c := m.tx[:hn], m.tx[hn:end]
+	if !encrypts(level) {
+		a, c = m.tx[:end], nil
+	}
+	SealCCM(b, &nonce, a, c, m.tx[end:end+mic])
+	return m.transmit(m.tx[:end+mic], h.AckRequest)
+}
+
+// transmit sends frame with CSMA-CA and retries when it asks for an ACK.
+func (m *MAC) transmit(frame []byte, ack bool) error {
 	retries := 0
-	if h.AckRequest {
+	if ack {
 		retries = int(m.cfg.MaxFrameRetries)
 	}
 	for i := 0; ; i++ {
-		err = m.csma(m.tx[:n])
+		err := m.csma(frame)
 		if err != ErrNoAck || i >= retries {
 			return err
 		}

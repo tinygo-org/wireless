@@ -4,11 +4,13 @@ Things to be implemented...
 
 ## Receiving
 
-Right now everything in here is for transmitting, some devices can also receive.
+AFSK, FSK4, Morse and WSPR only transmit. Add receive support for radios that can receive.
 
-## More radios
+## Zigbee
 
-- SX126x
+- Sleepy end device
+- Router
+- More ZCL clusters
 
 ## More Protocols
 
@@ -56,3 +58,8 @@ SSDV (Slow Scan Digital Video)
 
 https://ukhas.org.uk/doku.php?id=guides%3Assdv
 
+### Thread
+
+Thread, an IPv6 mesh network built on IEEE 802.15.4
+
+https://en.wikipedia.org/wiki/Thread_(network_protocol)

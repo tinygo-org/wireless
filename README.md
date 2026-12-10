@@ -68,9 +68,20 @@ func main() {
 
 ## Supported Protocols
 
+| Protocol | Package | Description |
+| --- | --- | --- |
+| [AFSK](afsk) | `afsk` | Audio Frequency-Shift Keying |
+| [FSK4](fsk4) | `fsk4` | 4-level Frequency-Shift Keying |
+| [IEEE 802.15.4](ieee802154) | `ieee802154` | MAC layer for the low power radio standard under Zigbee and Thread |
+| [LoRaWAN](lora/lorawan) | `lora/lorawan` | Long Range Wide Area Networking |
+| [Morse](morse) | `morse` | Morse code |
+| [U4B](u4b) | `u4b` | Telemetry over WSPR |
+| [WSPR](wspr) | `wspr` | Weak Signal Propagation Reporter |
+| [Zigbee](zigbee) | `zigbee` | Zigbee 3.0 end device |
+
 ### AFSK
 
-Audio Frequency-Shift Keying 
+Audio Frequency-Shift Keying
 
 https://notblackmagic.com/bitsnpieces/afsk/
 
@@ -96,7 +107,7 @@ The LoRa radio types are in [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinyg
 
 ### LoRaWAN
 
-Long Range Wide Area Networking (LoRaWAN)
+Long Range Wide Area Networking (LoRaWAN). Supports the AU915, EU868, US915 and WW2G4 regions.
 
 https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 
@@ -118,8 +129,17 @@ Weak Signal Propagation Reporter (WSPR)
 
 https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
 
+### Zigbee
+
+A Zigbee 3.0 end device that is always on, built on the IEEE 802.15.4 MAC. It joins networks such as Zigbee2MQTT or ZHA.
+
+https://en.wikipedia.org/wiki/Zigbee
+
 ## Supported Radios
 
 - ESP32-C6 and ESP32-C5 IEEE 802.15.4 radio, using [espradio](https://github.com/tinygo-org/espradio)
 - si5351
 - SX126X
+- SX127X
+- SX128X
+- STM32WLx

@@ -55,6 +55,10 @@ Send returns `ErrDutyCycle` when the duty cycle does not allow an uplink yet. `D
 
 The SX127x driver drops a packet that is still arriving when Rx times out. RX1 listens until RX2 opens, so set `RXTimeout` long enough for a whole downlink in RX2.
 
+## The Things Network
+
+See [TTN.md](TTN.md) to register a device and make its keys with the TTN command line tool.
+
 ## Examples
 
 See [examples/lora/lorawan](../../examples/lora/lorawan).

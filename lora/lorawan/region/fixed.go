@@ -19,6 +19,12 @@ type fixedParams struct {
 	maxEIRP              int8
 	maxPowerIndex        uint8
 	freqMin, freqMax     uint32
+
+	// Uplink dwell time limits for regions with TxParamSetupReq.
+	txParamSetup    bool
+	dwell           bool
+	maxPayloadDwell []uint8
+	minDRDwell      uint8
 }
 
 const fixedChannels = 72
@@ -28,6 +34,8 @@ type fixedPlan struct {
 	subBand uint8
 	mask    ChannelMask
 	r       rng
+	dwell   bool
+	maxEIRP int8
 }
 
 func (f *fixedPlan) init(p *fixedParams, subBand uint8) {
@@ -36,6 +44,8 @@ func (f *fixedPlan) init(p *fixedParams, subBand uint8) {
 		subBand = 0
 	}
 	f.subBand = subBand
+	f.dwell = p.dwell
+	f.maxEIRP = p.maxEIRP
 	f.r.seed()
 	f.DefaultChannels()
 }
@@ -55,20 +65,30 @@ func (f *fixedPlan) DownlinkDataRate(dr uint8) bool {
 }
 
 func (f *fixedPlan) MaxPayload(dr uint8) uint8 {
-	if int(dr) >= len(f.p.maxPayload) {
+	m := f.p.maxPayload
+	if f.dwell {
+		m = f.p.maxPayloadDwell
+	}
+	if int(dr) >= len(m) {
 		return 0
 	}
-	return f.p.maxPayload[dr]
+	return m[dr]
 }
 
 func (f *fixedPlan) DefaultDataRate() uint8 { return f.p.defaultDR }
-func (f *fixedPlan) MinDataRate() uint8     { return 0 }
+
+func (f *fixedPlan) MinDataRate() uint8 {
+	if f.dwell {
+		return f.p.minDRDwell
+	}
+	return 0
+}
 
 func (f *fixedPlan) TxPower(index uint8) (int8, bool) {
 	if index > f.p.maxPowerIndex {
 		return 0, false
 	}
-	return f.p.maxEIRP - 2*int8(index), true
+	return f.maxEIRP - 2*int8(index), true
 }
 
 func (f *fixedPlan) Freq(raw uint32) (uint32, bool) {
@@ -236,4 +256,16 @@ func (f *fixedPlan) NewChannel(index uint8, raw uint32, minDR, maxDR uint8) (boo
 
 func (f *fixedPlan) DlChannel(index uint8, raw uint32) (bool, bool) { return false, false }
 
-func (f *fixedPlan) TxParamSetup(param uint8) bool { return false }
+// maxEIRPs maps the MaxEIRP field of TxParamSetupReq to dBm, TS001-1.0.4
+// TxParamSetupReq.
+var maxEIRPs = [16]int8{8, 10, 12, 13, 14, 16, 18, 20, 21, 24, 26, 27, 29, 30, 33, 36}
+
+// TxParamSetup sets the uplink dwell time and the max EIRP.
+func (f *fixedPlan) TxParamSetup(param uint8) bool {
+	if !f.p.txParamSetup {
+		return false
+	}
+	f.dwell = param&0x10 != 0
+	f.maxEIRP = maxEIRPs[param&0x0f]
+	return true
+}

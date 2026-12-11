@@ -1,14 +1,6 @@
 package lorawan
 
-import (
-	"encoding/binary"
-	"errors"
-)
-
-var (
-	ErrInvalidFrame = errors.New("invalid frame")
-	ErrFCntOverflow = errors.New("frame counter overflow")
-)
+import "encoding/binary"
 
 // MaxPHYPayload is the largest LoRa packet.
 const MaxPHYPayload = 255

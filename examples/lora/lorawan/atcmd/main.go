@@ -27,9 +27,8 @@ var (
 	rx    = machine.UART_RX_PIN
 	input = make([]byte, 0, 64)
 
-	radio   lora.Radio
-	session *lorawan.Session
-	otaa    *lorawan.Otaa
+	radio lora.Radio
+	dev   lorawan.Device
 
 	defaultTimeout uint32 = 1000
 )
@@ -45,21 +44,16 @@ func main() {
 		fail(err.Error())
 	}
 
-	session = &lorawan.Session{}
-	otaa = &lorawan.Otaa{}
-	lorawan.UseRadio(radio)
-
+	dev.Radio = radio
 	switch reg {
 	case "AU915":
-		lorawan.UseRegionSettings(region.AU915())
-	case "EU868":
-		lorawan.UseRegionSettings(region.EU868())
+		dev.Plan = &region.AU915Plan{SubBand: 2}
 	case "US915":
-		lorawan.UseRegionSettings(region.US915())
+		dev.Plan = &region.US915Plan{SubBand: 2}
 	case "WW2G4":
-		lorawan.UseRegionSettings(region.WW2G4())
+		dev.Plan = &region.WW2G4Plan{}
 	default:
-		lorawan.UseRegionSettings(region.EU868())
+		dev.Plan = &region.EU868Plan{}
 	}
 
 	for {

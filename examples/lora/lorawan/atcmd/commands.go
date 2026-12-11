@@ -3,7 +3,9 @@
 package main
 
 import (
+	"encoding/binary"
 	"encoding/hex"
+	"strconv"
 	"strings"
 
 	"tinygo.org/x/wireless/examples/lora/lorawan/common"
@@ -41,29 +43,23 @@ func id(args string) error {
 
 		switch param {
 		case "DevAddr":
-			if err := session.SetDevAddr(hexdata); err != nil {
-				writeCommandOutput(cmd, err.Error())
-
-				return err
+			if len(hexdata) != 4 {
+				return errInvalidLength
 			}
-
-			writeCommandOutput(cmd, "DevAddr, "+session.GetDevAddr())
+			dev.Session.DevAddr = binary.BigEndian.Uint32(hexdata)
+			writeCommandOutput(cmd, "DevAddr, "+devAddr())
 		case "DevEui":
-			if err := otaa.SetDevEUI(hexdata); err != nil {
-				writeCommandOutput(cmd, err.Error())
-
-				return err
+			if len(hexdata) != 8 {
+				return errInvalidLength
 			}
-
-			writeCommandOutput(cmd, "DevEui, "+otaa.GetDevEUI())
+			dev.DevEUI = [8]byte(hexdata)
+			writeCommandOutput(cmd, "DevEui, "+hex.EncodeToString(dev.DevEUI[:]))
 		case "AppEui":
-			if err := otaa.SetAppEUI(hexdata); err != nil {
-				writeCommandOutput(cmd, err.Error())
-
-				return err
+			if len(hexdata) != 8 {
+				return errInvalidLength
 			}
-
-			writeCommandOutput(cmd, "AppEui, "+otaa.GetAppEUI())
+			dev.JoinEUI = [8]byte(hexdata)
+			writeCommandOutput(cmd, "AppEui, "+hex.EncodeToString(dev.JoinEUI[:]))
 		default:
 			return errInvalidCommand
 		}
@@ -74,18 +70,22 @@ func id(args string) error {
 	// get
 	switch param {
 	case "DevAddr":
-		writeCommandOutput(cmd, "DevAddr, "+session.GetDevAddr())
+		writeCommandOutput(cmd, "DevAddr, "+devAddr())
 	case "DevEui":
-		writeCommandOutput(cmd, "DevEui, "+otaa.GetDevEUI())
+		writeCommandOutput(cmd, "DevEui, "+hex.EncodeToString(dev.DevEUI[:]))
 	case "AppEui":
-		writeCommandOutput(cmd, "AppEui, "+otaa.GetAppEUI())
+		writeCommandOutput(cmd, "AppEui, "+hex.EncodeToString(dev.JoinEUI[:]))
 	default:
-		writeCommandOutput(cmd, "DevAddr, "+session.GetDevAddr())
-		writeCommandOutput(cmd, "DevEui, "+otaa.GetDevEUI())
-		writeCommandOutput(cmd, "AppEui, "+otaa.GetAppEUI())
+		writeCommandOutput(cmd, "DevAddr, "+devAddr())
+		writeCommandOutput(cmd, "DevEui, "+hex.EncodeToString(dev.DevEUI[:]))
+		writeCommandOutput(cmd, "AppEui, "+hex.EncodeToString(dev.JoinEUI[:]))
 	}
 
 	return nil
+}
+
+func devAddr() string {
+	return hex.EncodeToString(binary.BigEndian.AppendUint32(nil, dev.Session.DevAddr))
 }
 
 // Use to reset the module. If module returns error, then reset function is invalid.
@@ -98,50 +98,51 @@ func reset() error {
 
 // Use to send string format frame which is no need to be confirmed by the server.
 func msg(data string) error {
-	cmd := "MSG"
-	writeCommandOutput(cmd, "Start")
-
-	if err := radio.Tx([]byte(data), defaultTimeout); err != nil {
-		writeCommandOutput(cmd, err.Error())
-
-		return err
-	}
-
-	writeCommandOutput(cmd, "Done")
-	return nil
+	return sendMessage("MSG", []byte(strings.Trim(data, "\"'")), false)
 }
 
 // Use to send string format frame which must be confirmed by the server
 func cmsg(data string) error {
-	cmd := "CMSG"
-	writeCommandOutput(cmd, "Start")
-
-	if err := radio.Tx([]byte(data), defaultTimeout); err != nil {
-		writeCommandOutput(cmd, err.Error())
-
-		return err
-	}
-
-	// TODO: confirmation
-
-	writeCommandOutput(cmd, "Done")
-	return nil
+	return sendMessage("CMSG", []byte(strings.Trim(data, "\"'")), true)
 }
 
 // Use to send hex format frame which is no need to be confirmed by the server
 func msghex(data string) error {
-	cmd := "MSGHEX"
-	writeCommandOutput(cmd, "Start")
-
-	writeCommandOutput(cmd, "Done")
-	return nil
+	payload, err := hex.DecodeString(strings.ReplaceAll(strings.Trim(data, "\"'"), " ", ""))
+	if err != nil {
+		return err
+	}
+	return sendMessage("MSGHEX", payload, false)
 }
 
 // Use to send hex format frame which must be confirmed by the server.
 func cmsghex(data string) error {
-	cmd := "CMSGHEX"
-	writeCommandOutput(cmd, "Start")
+	payload, err := hex.DecodeString(strings.ReplaceAll(strings.Trim(data, "\"'"), " ", ""))
+	if err != nil {
+		return err
+	}
+	return sendMessage("CMSGHEX", payload, true)
+}
 
+func sendMessage(cmd string, payload []byte, confirmed bool) error {
+	writeCommandOutput(cmd, "Start")
+	var dl lorawan.Downlink
+	var err error
+	if confirmed {
+		dl, err = dev.SendConfirmed(msgPort, payload)
+	} else {
+		dl, err = dev.Send(msgPort, payload)
+	}
+	if dl.Ack {
+		writeCommandOutput(cmd, "ACK Received")
+	}
+	if dl.Received && dl.Port != 0 {
+		writeCommandOutput(cmd, "PORT: "+strconv.Itoa(int(dl.Port))+"; RX: \""+hex.EncodeToString(dl.Payload)+"\"")
+	}
+	if err != nil {
+		writeCommandOutput(cmd, err.Error())
+		return err
+	}
 	writeCommandOutput(cmd, "Done")
 	return nil
 }
@@ -169,8 +170,15 @@ func pmsghex(data string) error {
 // message, port number should range from 1 to 255. User should refer to LoRaWAN
 // specification to choose port.
 func port(p string) error {
-	cmd := "PMSG"
-	writeCommandOutput(cmd, p)
+	cmd := "PORT"
+	if p != "" {
+		n, err := strconv.Atoi(p)
+		if err != nil || n < 1 || n > 223 {
+			return lorawan.ErrInvalidPort
+		}
+		msgPort = uint8(n)
+	}
+	writeCommandOutput(cmd, strconv.Itoa(int(msgPort)))
 
 	return nil
 }
@@ -210,7 +218,14 @@ func power(setting string) error {
 // Unconfirmed message repeats times.
 func rept(setting string) error {
 	cmd := "REPT"
-	writeCommandOutput(cmd, setting)
+	if setting != "" {
+		n, err := strconv.Atoi(setting)
+		if err != nil || n < 1 || n > 15 {
+			return errInvalidCommand
+		}
+		dev.Session.NbTrans = uint8(n)
+	}
+	writeCommandOutput(cmd, strconv.Itoa(max(int(dev.Session.NbTrans), 1)))
 
 	return nil
 }
@@ -260,13 +275,12 @@ func key(setting string) error {
 
 		switch param {
 		case "APPKEY":
-			if err := otaa.SetAppKey(hexdata); err != nil {
-				writeCommandOutput(cmd, err.Error())
-
-				return err
+			if len(hexdata) != 16 {
+				return errInvalidLength
 			}
-
-			writeCommandOutput(cmd, "APPKEY, "+otaa.GetAppKey())
+			dev.AppKey = [16]byte(hexdata)
+			writeCommandOutput(cmd, "APPKEY, "+hex.EncodeToString(dev.AppKey[:]))
+			return nil
 		default:
 			return errInvalidCommand
 		}
@@ -295,19 +309,14 @@ func join(setting string) error {
 
 	cmd := "JOIN"
 	writeCommandOutput(cmd, "Starting")
-	if err := lorawan.Join(otaa, session); err != nil {
+	if err := dev.Join(); err != nil {
 		writeCommandOutput(cmd, err.Error())
 
 		return err
 	}
 
 	writeCommandOutput(cmd, "Network joined")
-	writeCommandOutput(cmd, "DevEui, "+otaa.GetDevEUI())
-	writeCommandOutput(cmd, "AppEui, "+otaa.GetAppEUI())
-	writeCommandOutput(cmd, "DevAddr, "+session.GetDevAddr())
-	writeCommandOutput(cmd, "NetID, "+otaa.GetNetID())
-	writeCommandOutput(cmd, "NwkSKey, "+session.GetNwkSKey())
-	writeCommandOutput(cmd, "AppSKey, "+session.GetAppSKey())
+	writeCommandOutput(cmd, "NetID "+strconv.FormatUint(uint64(dev.Session.NetID), 16)+" DevAddr "+devAddr())
 	writeCommandOutput(cmd, "Done")
 	return nil
 }
@@ -344,9 +353,9 @@ func lw(setting string) error {
 	if hasComma {
 		if param == "NET" {
 			if val == "ON" {
-				lorawan.SetPublicNetwork(true)
+				radio.SetPublicNetwork(true)
 			} else {
-				lorawan.SetPublicNetwork(false)
+				radio.SetPublicNetwork(false)
 			}
 		}
 	}

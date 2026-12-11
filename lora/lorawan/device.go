@@ -18,9 +18,9 @@ const (
 	preambleLength   = 8
 )
 
-// session is the state of a joined or activated device. Save it to resume
+// Session is the state of a joined or activated device. Save it to resume
 // after a reset without a new join.
-type session struct {
+type Session struct {
 	DevAddr     uint32
 	NetID       uint32
 	NwkSKey     [16]byte
@@ -55,7 +55,7 @@ type Device struct {
 	// some radios drop a packet that is still arriving at the timeout.
 	RXTimeout time.Duration
 
-	Session   session
+	Session   Session
 	activated bool
 
 	appKey, nwkSKey, appSKey cipherKey
@@ -85,7 +85,7 @@ func (d *Device) check() error {
 		return ErrNoRadioAttached
 	}
 	if d.Plan == nil {
-		return ErrUndefinedRegionSettings
+		return ErrNoPlan
 	}
 	if d.now == nil {
 		d.now = time.Now
@@ -146,13 +146,13 @@ func (d *Device) ActivateABP(devAddr uint32, nwkSKey, appSKey [16]byte) error {
 		return err
 	}
 	d.Plan.Reset()
-	s := session{DevAddr: devAddr, NwkSKey: nwkSKey, AppSKey: appSKey, DataRate: d.Plan.DefaultDataRate()}
+	s := Session{DevAddr: devAddr, NwkSKey: nwkSKey, AppSKey: appSKey, DataRate: d.Plan.DefaultDataRate()}
 	s.RX2Freq, s.RX2DataRate = d.Plan.RX2()
 	return d.setSession(&s)
 }
 
 // Resume activates the device with a saved Session.
-func (d *Device) Resume(s session) error {
+func (d *Device) Resume(s Session) error {
 	if err := d.check(); err != nil {
 		return err
 	}
@@ -160,7 +160,7 @@ func (d *Device) Resume(s session) error {
 }
 
 func (d *Device) joined(ja *joinAccept, devNonce uint16) error {
-	s := session{
+	s := Session{
 		DevAddr:     ja.devAddr,
 		NetID:       ja.netID,
 		NwkSKey:     d.appKey.deriveKey(1, ja.joinNonceNetID[:], devNonce),
@@ -181,7 +181,7 @@ func (d *Device) joined(ja *joinAccept, devNonce uint16) error {
 	return nil
 }
 
-func (d *Device) setSession(s *session) error {
+func (d *Device) setSession(s *Session) error {
 	if err := d.nwkSKey.set(&s.NwkSKey); err != nil {
 		return err
 	}

@@ -50,3 +50,13 @@ AT+JOIN
 ```
 
 AT+LW=NET,(ON|OFF) command changes Lora Sync Word to connect on public network(ON) or private networks(OFF)
+
+## Sending Messages
+
+```
+AT+PORT=2
+AT+MSG="hello"
+AT+CMSGHEX="01 02 03"
+```
+
+MSG and MSGHEX send unconfirmed uplinks. CMSG and CMSGHEX wait for an ACK. A downlink is shown with its port and payload in hex.

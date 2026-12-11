@@ -59,6 +59,19 @@ func (u *User) Decode(b []byte) error {
 	return r.err
 }
 
+// userPublicKey returns the last public key field of an encoded User, as
+// User.Decode keeps, without decoding the strings.
+func userPublicKey(b []byte) []byte {
+	var pub []byte
+	r := pbReader{b: b}
+	for r.next() {
+		if r.field == 8 {
+			pub = r.bytes
+		}
+	}
+	return pub
+}
+
 // NodeID returns the node number in the !aabbccdd form.
 func NodeID(num uint32) string {
 	const hex = "0123456789abcdef"

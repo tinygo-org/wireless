@@ -230,3 +230,50 @@ func TestPKIOff(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+func TestPKIUnknownKey(t *testing.T) {
+	a, b, ra, rb := pkiPair(t)
+	// A knows the key of B but B has not heard A.
+	if err := a.AddPeer(nodeB, pubB); err != nil {
+		t.Fatal(err)
+	}
+	a.SendText(nodeB, "hi")
+	rb.rx = ra.tx
+	ra.tx = nil
+	b.Process(time.Millisecond)
+	nh, nd := decode(t, rb.tx[0])
+	var r Routing
+	r.Decode(nd.Payload)
+	if nh.To != nodeA || nd.Port != PortRouting || r.Error != RoutingPKIUnknown {
+		t.Fatalf("nak %+v %+v %+v", nh, nd, r)
+	}
+
+	// A answers the nak with its NodeInfo, and then B has its key.
+	ra.rx = rb.tx
+	rb.tx = nil
+	a.Process(time.Millisecond)
+	ih, id := decode(t, ra.tx[0])
+	if ih.To != nodeB || id.Port != PortNodeInfo {
+		t.Fatalf("got %+v %+v", ih, id)
+	}
+	rb.rx = ra.tx
+	b.Process(time.Millisecond)
+	if b.pki.find(nodeA) == nil {
+		t.Error("B did not learn the key of A")
+	}
+}
+
+func TestNoChannel(t *testing.T) {
+	n, r := newTestNode(t, Config{})
+	h := Header{To: us, From: other, ID: 20, WantAck: true, Channel: 1}
+	b := make([]byte, HeaderLen+8)
+	h.Put(b)
+	r.rx = [][]byte{b}
+	n.Process(time.Millisecond)
+	_, d := decode(t, r.tx[0])
+	var rt Routing
+	rt.Decode(d.Payload)
+	if d.Port != PortRouting || d.RequestID != 20 || rt.Error != RoutingNoChannel {
+		t.Errorf("got %+v %+v", d, rt)
+	}
+}

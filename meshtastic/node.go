@@ -412,7 +412,7 @@ func (n *Node) receive(b []byte) {
 	if dup {
 		// Our ack may have been lost, as shouldFilterReceived in ReliableRouter.cpp.
 		if ok {
-			n.ack(&h)
+			n.ack(&h, RoutingNone)
 		}
 		return
 	}
@@ -429,6 +429,15 @@ func (n *Node) receive(b []byte) {
 	if !toUs && h.HopLimit > 0 && !n.cfg.NoRebroadcast {
 		n.rebroadcast(h, b)
 	}
+	if !ok && toUs && h.WantAck {
+		// ReliableRouter::sniffReceived in the firmware answers a direct message
+		// it cannot decode, so the sender stops and can send its key.
+		reason := uint32(RoutingNoChannel)
+		if h.Channel == 0 && n.pki != nil && n.pki.find(h.From) == nil {
+			reason = RoutingPKIUnknown
+		}
+		n.ack(&h, reason)
+	}
 	if !ok || !(toUs || h.To == Broadcast) {
 		return
 	}
@@ -439,7 +448,14 @@ func (n *Node) receive(b []byte) {
 		}
 	}
 	if toUs && h.WantAck {
-		n.ack(&h)
+		n.ack(&h, RoutingNone)
+	}
+	if toUs && d.Port == PortRouting && n.pki != nil {
+		var r Routing
+		if r.Decode(d.Payload) == nil && r.Error == RoutingPKIUnknown {
+			// The receiver has no key for us, so send it our NodeInfo.
+			n.SendNodeInfo(h.From, false)
+		}
 	}
 	if d.Port == PortNodeInfo && d.WantResponse && time.Since(n.lastInfo) > nodeInfoWait {
 		n.lastInfo = time.Now()
@@ -452,8 +468,8 @@ func (n *Node) receive(b []byte) {
 	}
 }
 
-func (n *Node) ack(h *Header) {
-	r := Routing{Error: RoutingNone}
+func (n *Node) ack(h *Header, reason uint32) {
+	r := Routing{Error: reason}
 	b := r.Append(n.inner[:0])
 	n.Send(h.From, &Data{Port: PortRouting, Payload: b, RequestID: h.ID}, false)
 }

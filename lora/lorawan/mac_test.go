@@ -182,6 +182,7 @@ func linkADRReq(dr, power uint8, mask uint16, cntl, nb uint8) []byte {
 
 func TestLinkADR(t *testing.T) {
 	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.ADR = true
 	d.handleMAC(linkADRReq(5, 2, 0x0003, 0, 2))
 	s := d.Session
 	if s.DataRate != 5 || s.TxPower != 2 || s.NbTrans != 2 || d.Plan.Mask()[0] != 3 {
@@ -232,6 +233,7 @@ func TestLinkADR(t *testing.T) {
 
 func TestLinkADRBlock(t *testing.T) {
 	d, _ := newABPDevice(t, &region.US915Plan{})
+	d.ADR = true
 	var b []byte
 	b = append(b, linkADRReq(0, 0, 0, 7, 0)...)
 	b = append(b, linkADRReq(0, 0, 0xff00, 0, 0)...)

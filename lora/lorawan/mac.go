@@ -102,6 +102,14 @@ func (d *Device) handleMAC(b []byte) {
 
 func (d *Device) macCommand(cid byte, p []byte) {
 	switch cid {
+	case cidNewChannel:
+		raw := uint32(p[1]) | uint32(p[2])<<8 | uint32(p[3])<<16
+		freqOK, drOK := d.Plan.NewChannel(p[0], raw, p[4]&0x0f, p[4]>>4)
+		d.mac.add(cidNewChannel, status2(drOK, freqOK))
+	case cidDlChannel:
+		raw := uint32(p[1]) | uint32(p[2])<<8 | uint32(p[3])<<16
+		freqOK, exists := d.Plan.DlChannel(p[0], raw)
+		d.mac.addSticky(cidDlChannel, status2(exists, freqOK))
 	case cidRXParamSetup:
 		d.rxParamSetup(p)
 	case cidRXTimingSetup:
@@ -198,6 +206,17 @@ func (d *Device) rxParamSetup(p []byte) {
 		d.Session.RX2Freq = freq
 	}
 	d.mac.addSticky(cidRXParamSetup, status)
+}
+
+func status2(bit1, bit0 bool) byte {
+	var s byte
+	if bit1 {
+		s |= 0x02
+	}
+	if bit0 {
+		s |= 0x01
+	}
+	return s
 }
 
 // LinkCheck is the answer to a link check.

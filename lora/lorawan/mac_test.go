@@ -260,3 +260,29 @@ func TestRXTimingSetup(t *testing.T) {
 		t.Errorf("rx1 at %v, tx end %v", rx[0].at, end)
 	}
 }
+
+func TestNewChannelAndDlChannel(t *testing.T) {
+	plan := &region.EU868Plan{}
+	d, _ := newABPDevice(t, plan)
+	// Channel 3 on 867.1 MHz for DR0 to DR5.
+	d.handleMAC([]byte{cidNewChannel, 3, 0x18, 0x4f, 0x84, 0x50})
+	if m := plan.Mask(); m[0] != 0x0f {
+		t.Errorf("mask = %x", m)
+	}
+	d.handleMAC([]byte{cidNewChannel, 1, 0x18, 0x4f, 0x84, 0x50})
+	// Downlink of channel 3 on 869.525 MHz.
+	d.handleMAC([]byte{cidDlChannel, 3, 0xd2, 0xad, 0x84})
+	d.handleMAC([]byte{cidDlChannel, 9, 0xd2, 0xad, 0x84})
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidDlChannel, 0x03, cidDlChannel, 0x01, cidNewChannel, 0x03, cidNewChannel, 0x00}) {
+		t.Errorf("answers = %x", got)
+	}
+	if f, _ := plan.RX1(867100000, 0, 0); f != 869525000 {
+		t.Errorf("RX1() = %d", f)
+	}
+
+	us, _ := newABPDevice(t, &region.US915Plan{})
+	us.handleMAC([]byte{cidNewChannel, 3, 0x18, 0x4f, 0x84, 0x50})
+	if got := us.mac.pending(); !bytes.Equal(got, []byte{cidNewChannel, 0x00}) {
+		t.Errorf("US915 answer = %x", got)
+	}
+}

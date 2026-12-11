@@ -1,5 +1,10 @@
 package lorawan
 
+import (
+	"encoding/binary"
+	"time"
+)
+
 // MAC command identifiers, TS001-1.0.4 section 5.
 const (
 	cidLinkCheck     = 0x02
@@ -108,5 +113,49 @@ func (d *Device) handleMAC(b []byte) {
 
 func (d *Device) macCommand(cid byte, p []byte) {
 	switch cid {
+	case cidLinkCheck:
+		d.linkCheck = LinkCheck{Margin: p[0], Gateways: p[1]}
+		d.linkCheckOK = true
+	case cidDeviceTime:
+		d.gpsTime = time.Duration(binary.LittleEndian.Uint32(p))*time.Second + time.Duration(p[4])*time.Second/256
+		d.gpsTimeAt = d.txEnd
+		d.gpsTimeOK = true
 	}
+}
+
+// LinkCheck is the answer to a link check.
+type LinkCheck struct {
+	Margin   uint8 // dB above the demodulation floor of the last uplink
+	Gateways uint8 // gateways that received the last uplink
+}
+
+// RequestLinkCheck asks the network for a link check in the next uplink.
+func (d *Device) RequestLinkCheck() {
+	d.linkCheckOK = false
+	d.mac.add(cidLinkCheck)
+}
+
+// LinkCheck returns the last link check answer.
+func (d *Device) LinkCheck() (LinkCheck, bool) {
+	return d.linkCheck, d.linkCheckOK
+}
+
+// RequestDeviceTime asks the network for the time in the next uplink.
+func (d *Device) RequestDeviceTime() {
+	d.gpsTimeOK = false
+	d.mac.add(cidDeviceTime)
+}
+
+var gpsEpoch = time.Date(1980, 1, 6, 0, 0, 0, 0, time.UTC)
+
+// gpsLeapSeconds is GPS time minus UTC since 2017, IERS Bulletin C.
+const gpsLeapSeconds = 18 * time.Second
+
+// NetworkTime returns the UTC time now from the last DeviceTimeAns, which
+// gives the GPS time at the end of the uplink, TS001-1.0.4 DeviceTimeAns.
+func (d *Device) NetworkTime() (time.Time, bool) {
+	if !d.gpsTimeOK {
+		return time.Time{}, false
+	}
+	return gpsEpoch.Add(d.gpsTime - gpsLeapSeconds + d.now().Sub(d.gpsTimeAt)), true
 }

@@ -62,6 +62,13 @@ type Device struct {
 	joinAttempt              int
 	ackPending               bool
 	mac                      macQueue
+	txEnd                    time.Time
+
+	linkCheck   LinkCheck
+	linkCheckOK bool
+	gpsTime     time.Duration
+	gpsTimeAt   time.Time
+	gpsTimeOK   bool
 
 	tx [MaxPHYPayload]byte
 	rx [MaxPHYPayload]byte
@@ -227,7 +234,8 @@ func (d *Device) transmit(freq uint32, dr, power uint8, b []byte) (time.Time, er
 	if err := d.Radio.Tx(b, txTimeoutMs); err != nil {
 		return time.Time{}, err
 	}
-	return d.now(), nil
+	d.txEnd = d.now()
+	return d.txEnd, nil
 }
 
 // rxWindow listens from start until end, or for RXTimeout when end is zero.

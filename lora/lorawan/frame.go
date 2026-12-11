@@ -5,7 +5,10 @@ import (
 	"errors"
 )
 
-var ErrInvalidFrame = errors.New("invalid frame")
+var (
+	ErrInvalidFrame = errors.New("invalid frame")
+	ErrFCntOverflow = errors.New("frame counter overflow")
+)
 
 // MaxPHYPayload is the largest LoRa packet.
 const MaxPHYPayload = 255
@@ -83,9 +86,9 @@ func encodeData(dst []byte, f *dataFrame, nwk, app *cipherKey) (int, error) {
 	return i + 4, nil
 }
 
-// decodeData decodes and decrypts the data frame b in place. fCnt gives the
-// upper 16 bits of the frame counter. f.payload points into b.
-func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, fCnt uint32) error {
+// decodeData decodes and decrypts the data frame b in place. next is the lowest
+// frame counter to accept. f.payload points into b.
+func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, next uint32) error {
 	if len(b) < 12 {
 		return ErrInvalidPacketLength
 	}
@@ -102,7 +105,11 @@ func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, fCnt uint32) error 
 	f.devAddr = binary.LittleEndian.Uint32(b[1:])
 	f.fctrl = b[5]
 	i := 8 + int(f.fctrl&0x0f)
-	f.fCnt = fCnt&0xffff0000 | uint32(binary.LittleEndian.Uint16(b[6:]))
+	fCnt, ok := fullFCnt(next, binary.LittleEndian.Uint16(b[6:]))
+	if !ok {
+		return ErrFCntOverflow
+	}
+	f.fCnt = fCnt
 	n := len(b) - 4
 	if i > n {
 		return ErrInvalidPacketLength
@@ -127,4 +134,18 @@ func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, fCnt uint32) error 
 		k.crypt(f.dir(), f.devAddr, f.fCnt, f.payload)
 	}
 	return nil
+}
+
+// fullFCnt returns the 32 bit frame counter from its low 16 bits. It is the
+// first value from next on, so a replayed frame gets a counter that fails the
+// MIC, TS001-1.0.4 section 4.3.1.5.
+func fullFCnt(next uint32, low uint16) (uint32, bool) {
+	f := next&0xffff0000 | uint32(low)
+	if f < next {
+		f += 0x10000
+		if f < next {
+			return 0, false
+		}
+	}
+	return f, true
 }

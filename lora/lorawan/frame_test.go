@@ -77,11 +77,11 @@ func TestDecodeData(t *testing.T) {
 		t.Errorf("payload = %q port %d", f.payload, f.port)
 	}
 
-	// The upper 16 bits of the frame counter come from the caller.
+	// The upper 16 bits of the frame counter come from next.
 	var buf [MaxPHYPayload]byte
 	up := dataFrame{mtype: mtypeUnconfirmedDown, devAddr: 1, fCnt: 0x30004}
 	n, _ := encodeData(buf[:], &up, nwk, app)
-	if err := decodeData(buf[:n], &f, nwk, app, 0x30000); err != nil || f.fCnt != 0x30004 || f.hasPort {
+	if err := decodeData(buf[:n], &f, nwk, app, 0x2ffff); err != nil || f.fCnt != 0x30004 || f.hasPort {
 		t.Errorf("decodeData() = %+v, %v", f, err)
 	}
 	n, _ = encodeData(buf[:], &up, nwk, app)
@@ -168,5 +168,55 @@ func TestFOptsErrors(t *testing.T) {
 	copy(b[len(b)-4:], m[:])
 	if err := decodeData(b, &d, nwk, app, 0); err != ErrInvalidFrame {
 		t.Errorf("fopts with port 0 error = %v, want ErrInvalidFrame", err)
+	}
+}
+
+func TestFullFCnt(t *testing.T) {
+	for _, tt := range []struct {
+		next uint32
+		low  uint16
+		want uint32
+		ok   bool
+	}{
+		{0, 0, 0, true},
+		{0, 5, 5, true},
+		{5, 5, 5, true},
+		{6, 5, 0x10005, true},
+		{0xfffe, 1, 0x10001, true},
+		{0x1fff0, 0xfff5, 0x1fff5, true},
+		{0xffff0000, 3, 0xffff0003, true},
+		{0xfffffff0, 3, 0, false},
+	} {
+		got, ok := fullFCnt(tt.next, tt.low)
+		if got != tt.want || ok != tt.ok {
+			t.Errorf("fullFCnt(%#x, %#x) = %#x, %v, want %#x, %v", tt.next, tt.low, got, ok, tt.want, tt.ok)
+		}
+	}
+}
+
+func TestDecodeDataReplay(t *testing.T) {
+	nwk, app := testKeys(t)
+	var buf [MaxPHYPayload]byte
+	var f dataFrame
+	down := dataFrame{mtype: mtypeUnconfirmedDown, devAddr: 1, fCnt: 0x1fffe, hasPort: true, port: 2, payload: []byte{1}}
+	n, _ := encodeData(buf[:], &down, nwk, app)
+	frame := append([]byte{}, buf[:n]...)
+
+	if err := decodeData(append([]byte{}, frame...), &f, nwk, app, 0x1fffe); err != nil || f.fCnt != 0x1fffe {
+		t.Errorf("decodeData() = %#x, %v", f.fCnt, err)
+	}
+	if err := decodeData(append([]byte{}, frame...), &f, nwk, app, 0x1ffff); err != ErrInvalidMic {
+		t.Errorf("replay error = %v, want ErrInvalidMic", err)
+	}
+
+	// Rolls over the low 16 bits.
+	down.fCnt = 0x20001
+	n, _ = encodeData(buf[:], &down, nwk, app)
+	if err := decodeData(buf[:n], &f, nwk, app, 0x1ffff); err != nil || f.fCnt != 0x20001 {
+		t.Errorf("rollover decodeData() = %#x, %v", f.fCnt, err)
+	}
+
+	if err := decodeData(frame, &f, nwk, app, 0xffffffff); err != ErrFCntOverflow {
+		t.Errorf("overflow error = %v, want ErrFCntOverflow", err)
 	}
 }

@@ -9,6 +9,10 @@ import (
 
 var (
 	errInvalidCommand = errors.New("Invalid command")
+	errInvalidLength  = errors.New("Invalid length")
+
+	msgPort uint8 = 1
+	nbTrans uint8
 )
 
 func parse(data []byte) error {
@@ -34,81 +38,81 @@ func parseCommand(cmd, args string) error {
 	case "VER":
 		version()
 	case "ID":
-		id(args)
+		return id(args)
 	case "RESET":
-		reset()
+		return reset()
 	case "MSG":
-		msg(args)
+		return msg(args)
 	case "CMSG":
-		cmsg(args)
+		return cmsg(args)
 	case "MSGHEX":
-		msghex(args)
+		return msghex(args)
 	case "CMSGHEX":
-		cmsghex(args)
+		return cmsghex(args)
 	case "PMSG":
-		pmsg(args)
+		return pmsg(args)
 	case "PMSGHEX":
-		pmsg(args)
+		return pmsghex(args)
 	case "PORT":
-		port(args)
+		return port(args)
 	case "ADR":
-		adr(args)
+		return adr(args)
 	case "DR":
-		dr(args)
+		return dr(args)
 	case "CH":
-		ch(args)
+		return ch(args)
 	case "POWER":
-		power(args)
+		return power(args)
 	case "REPT":
-		rept(args)
+		return rept(args)
 	case "RETRY":
-		retry(args)
+		return retry(args)
 	case "RXWIN2":
-		rxwin2(args)
+		return rxwin2(args)
 	case "RXWIN1":
-		rxwin1(args)
+		return rxwin1(args)
 	case "KEY":
-		key(args)
+		return key(args)
 	case "FDEFAULT":
-		fdefault(args)
+		return fdefault(args)
 	case "MODE":
-		mode(args)
+		return mode(args)
 	case "JOIN":
-		join(args)
+		return join(args)
 	case "BEACON":
-		join(args)
+		return beacon(args)
 	case "CLASS":
-		class(args)
+		return class(args)
 	case "DELAY":
-		delay(args)
+		return delay(args)
 	case "LW":
-		lw(args)
+		return lw(args)
 	case "WDT":
-		wdt(args)
+		return wdt(args)
 	case "LOWPOWER":
-		lowpower(args)
+		return lowpower(args)
 	case "VDD":
-		vdd(args)
+		return vdd(args)
 	case "TEMP":
-		temp(args)
+		return temp(args)
 	case "RTC":
-		rtc(args)
+		return rtc(args)
 	case "EEPROM":
-		eeprom(args)
+		return eeprom(args)
 	case "UART":
-		uartcmd(args)
+		return uartcmd(args)
 	case "TEST":
-		test(args)
+		return test(args)
 	case "LOG":
-		log(args)
+		return log(args)
 	case "RECV":
-		recv(args)
+		return recv(args)
 	case "RECVHEX":
-		recvhex(args)
+		return recvhex(args)
 	case "SEND":
-		send(args)
+		return send(args)
 	case "SENDHEX":
-		sendhex(args)
+		return sendhex(args)
 	default:
 		return errInvalidCommand
 	}

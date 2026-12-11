@@ -454,3 +454,64 @@ func TestSendAllocs(t *testing.T) {
 		t.Errorf("allocs = %v, want 0", n)
 	}
 }
+
+func lastUplink(t *testing.T, r *testRadio) dataFrame {
+	t.Helper()
+	tx := r.txOps()
+	nwk, app := testKeys(t)
+	var f dataFrame
+	if err := decodeData(tx[len(tx)-1].pkt, &f, nwk, app, 0); err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestSendConfirmed(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.Session.NbTrans = 3
+	r.push(nil)
+	r.push(testDownlink(t, dataFrame{}))
+	r.push(testDownlink(t, dataFrame{fctrl: fctrlACK, fCnt: 1}))
+	dl, err := d.SendConfirmed(1, []byte("c"))
+	if err != nil || !dl.Ack {
+		t.Fatalf("SendConfirmed() = %+v, %v", dl, err)
+	}
+	tx := r.txOps()
+	if len(tx) != 2 || !bytes.Equal(tx[0].pkt, tx[1].pkt) {
+		t.Fatalf("tx = %d, want 2 equal frames", len(tx))
+	}
+	if gap := tx[1].at.Sub(tx[0].at); gap < 3*time.Second {
+		t.Errorf("retransmission after %v", gap)
+	}
+	if f := lastUplink(t, r); f.mtype != mtypeConfirmedUp || f.fCnt != 0 {
+		t.Errorf("uplink = %+v", f)
+	}
+	if d.Session.FCntUp != 1 {
+		t.Errorf("FCntUp = %d", d.Session.FCntUp)
+	}
+
+	r.ops = nil
+	dl, err = d.SendConfirmed(1, nil)
+	if err != ErrNoAck || len(r.txOps()) != 3 {
+		t.Errorf("no ack = %+v, %v, tx %d", dl, err, len(r.txOps()))
+	}
+}
+
+func TestDownlinkAck(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	r.push(testDownlink(t, dataFrame{mtype: mtypeConfirmedDown, hasPort: true, port: 4, payload: []byte{1}}))
+	if dl, err := d.Send(1, nil); err != nil || !dl.Received {
+		t.Fatalf("Send() = %+v, %v", dl, err)
+	}
+	if f := lastUplink(t, r); f.fctrl&fctrlACK != 0 {
+		t.Error("first uplink has ACK")
+	}
+	d.Send(1, nil)
+	if f := lastUplink(t, r); f.fctrl&fctrlACK == 0 {
+		t.Error("uplink after a confirmed downlink has no ACK")
+	}
+	d.Send(1, nil)
+	if f := lastUplink(t, r); f.fctrl&fctrlACK != 0 {
+		t.Error("ACK sent twice")
+	}
+}

@@ -24,6 +24,7 @@ var (
 	ErrNotActivated            = errors.New("device has not joined")
 	ErrInvalidPort             = errors.New("invalid FPort")
 	ErrNoChannel               = errors.New("no channel for the data rate")
+	ErrNoAck                   = errors.New("no ACK for confirmed uplink")
 )
 
 const (

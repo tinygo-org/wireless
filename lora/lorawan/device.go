@@ -60,6 +60,7 @@ type Device struct {
 
 	appKey, nwkSKey, appSKey cipherKey
 	joinAttempt              int
+	ackPending               bool
 
 	tx [MaxPHYPayload]byte
 	rx [MaxPHYPayload]byte
@@ -274,6 +275,18 @@ func (d *Device) Send(port uint8, data []byte) (Downlink, error) {
 	return d.send(port, data, false)
 }
 
+// SendConfirmed sends a confirmed uplink and waits for the ACK. It repeats the
+// uplink up to NbTrans times and returns ErrNoAck without an ACK.
+func (d *Device) SendConfirmed(port uint8, data []byte) (Downlink, error) {
+	return d.send(port, data, true)
+}
+
+// ackTimeout is the wait before a confirmed uplink is sent again, 1 to 3 s as
+// ACK_TIMEOUT in Semtech LoRa Basics Modem.
+func (d *Device) ackTimeout() time.Duration {
+	return time.Second + time.Duration(d.now().UnixNano()%int64(2*time.Second))
+}
+
 func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error) {
 	if !d.activated {
 		return Downlink{}, ErrNotActivated
@@ -294,13 +307,22 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 		return Downlink{}, ErrFrmPayloadTooLarge
 	}
 	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, hasPort: true, port: port, payload: data}
+	if confirmed {
+		f.mtype = mtypeConfirmedUp
+	}
+	if d.ackPending {
+		f.fctrl |= fctrlACK
+	}
 	n, err := encodeData(d.tx[:], &f, &d.nwkSKey, &d.appSKey)
 	if err != nil {
 		return Downlink{}, err
 	}
 	nb := max(int(s.NbTrans), 1)
 	var dl Downlink
-	for range nb {
+	for i := range nb {
+		if i > 0 && confirmed {
+			d.sleep(d.ackTimeout())
+		}
 		freq, ok := d.Plan.UplinkChannel(dr)
 		if !ok {
 			return Downlink{}, ErrNoChannel
@@ -310,9 +332,16 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 			return Downlink{}, err
 		}
 		s.FCntUp = f.fCnt + 1
-		if dl, err = d.receive(end, freq, dr); err != nil || dl.Received {
+		d.ackPending = false
+		if dl, err = d.receive(end, freq, dr); err != nil {
 			return dl, err
 		}
+		if confirmed && dl.Ack || !confirmed && dl.Received {
+			return dl, nil
+		}
+	}
+	if confirmed {
+		return dl, ErrNoAck
 	}
 	return dl, nil
 }
@@ -354,6 +383,7 @@ func (d *Device) downlink(b []byte) (Downlink, error) {
 		return Downlink{}, ErrInvalidFrame
 	}
 	d.Session.FCntDown = f.fCnt + 1
+	d.ackPending = f.mtype == mtypeConfirmedDown
 	dl := Downlink{Received: true, Ack: f.fctrl&fctrlACK != 0, FPending: f.fctrl&fctrlFPending != 0}
 	if f.hasPort && f.port > 0 {
 		dl.Port = f.port

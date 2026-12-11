@@ -2,7 +2,6 @@ package meshtastic
 
 import (
 	"crypto/aes"
-	"crypto/cipher"
 	"encoding/binary"
 	"errors"
 )
@@ -24,12 +23,18 @@ type Channel struct {
 	key   [32]byte
 	n     int
 	hash  uint8
-	block cipher.Block
+	block Block
 }
 
-// NewChannel returns a channel. The PSK expands as Channels::getKey does in the
-// firmware. An empty PSK or the single byte 0 turns off encryption.
+// NewChannel returns a channel that uses crypto/aes. The PSK expands as
+// Channels::getKey does in the firmware. An empty PSK or the single byte 0 turns
+// off encryption.
 func NewChannel(name string, psk []byte) (*Channel, error) {
+	return NewChannelBlock(name, psk, &SoftBlock{})
+}
+
+// NewChannelBlock returns a channel that encrypts with b, such as a hardware AES.
+func NewChannelBlock(name string, psk []byte, b Block) (*Channel, error) {
 	c := &Channel{Name: name}
 	switch n := len(psk); {
 	case n == 1:
@@ -49,7 +54,10 @@ func NewChannel(name string, psk []byte) (*Channel, error) {
 	}
 	c.hash = xorHash([]byte(name)) ^ xorHash(c.key[:c.n])
 	if c.n > 0 {
-		c.block, _ = aes.NewCipher(c.key[:c.n])
+		if err := b.SetKey(c.key[:c.n]); err != nil {
+			return nil, err
+		}
+		c.block = b
 	}
 	return c, nil
 }
@@ -75,7 +83,7 @@ func (c *Channel) Crypt(from, id uint32, b []byte) {
 	binary.LittleEndian.PutUint32(ctr[8:], from)
 	for i := 0; i < len(b); i += aes.BlockSize {
 		binary.BigEndian.PutUint32(ctr[12:], uint32(i/aes.BlockSize))
-		c.block.Encrypt(ks[:], ctr[:])
+		c.block.Encrypt(&ks, &ctr)
 		for j := 0; j < aes.BlockSize && i+j < len(b); j++ {
 			b[i+j] ^= ks[j]
 		}

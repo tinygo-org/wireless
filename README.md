@@ -108,7 +108,7 @@ The LoRa radio types are in [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinyg
 
 ### LoRaWAN
 
-Long Range Wide Area Networking (LoRaWAN). Supports the AU915, EU868, US915 and WW2G4 regions.
+Long Range Wide Area Networking (LoRaWAN). A Class A end device with OTAA, ABP, downlinks, MAC commands and ADR. Supports the AU915, EU868, US915 and WW2G4 regions.
 
 https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 

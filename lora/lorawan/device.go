@@ -16,6 +16,7 @@ const (
 	rxMargin         = 50 * time.Millisecond
 	txTimeoutMs      = 5000
 	preambleLength   = 8
+	dutyCycleSlack   = time.Millisecond
 )
 
 // Session is the state of a joined or activated device. Save it to resume
@@ -259,8 +260,10 @@ func (d *Device) txWait(band int) time.Duration {
 // returns ErrDutyCycle.
 func (d *Device) transmit(freq uint32, dr, power uint8, b []byte, wait bool) (time.Time, error) {
 	band, divisor := d.Plan.Band(freq)
+	// A sleep for DutyCycleWait can end a timer tick early, so a wait under
+	// dutyCycleSlack is slept and not an error.
 	if w := d.txWait(band); w > 0 {
-		if !wait {
+		if !wait && w > dutyCycleSlack {
 			return time.Time{}, ErrDutyCycle
 		}
 		d.sleep(w)

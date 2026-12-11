@@ -316,3 +316,29 @@ func TestRetriesCanBeModified(t *testing.T) {
 		t.Errorf("Retries = %d, want 20", Retries)
 	}
 }
+
+func TestJoinReturnsTxError(t *testing.T) {
+	resetGlobalState()
+	defer resetGlobalState()
+
+	txErr := errors.New("tx failed")
+	ActiveRadio = &mockRadio{txError: txErr}
+	regionSettings = &mockSettings{joinRequestCh: &mockChannel{}, joinAcceptCh: &mockChannel{}, uplinkCh: &mockChannel{}}
+
+	if err := Join(&Otaa{}, &Session{}); err != txErr {
+		t.Errorf("Join() error = %v, want %v", err, txErr)
+	}
+}
+
+func TestSendUplinkReturnsTxError(t *testing.T) {
+	resetGlobalState()
+	defer resetGlobalState()
+
+	txErr := errors.New("tx failed")
+	ActiveRadio = &mockRadio{txError: txErr}
+	regionSettings = &mockSettings{joinRequestCh: &mockChannel{}, joinAcceptCh: &mockChannel{}, uplinkCh: &mockChannel{}}
+
+	if err := SendUplink([]byte("test"), &Session{}); err != txErr {
+		t.Errorf("SendUplink() error = %v, want %v", err, txErr)
+	}
+}

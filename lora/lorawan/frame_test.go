@@ -113,3 +113,60 @@ func TestDecodeDataErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestFOpts(t *testing.T) {
+	nwk, app := testKeys(t)
+	want := mustHex("6034120126230500020501035f77f81d6ceb25b791032e2e3a5a50dc74c6")
+	var buf [MaxPHYPayload]byte
+	f := dataFrame{mtype: mtypeUnconfirmedDown, devAddr: 0x26011234, fctrl: fctrlACK, fCnt: 0x10005,
+		fopts: mustHex("020501"), hasPort: true, port: 3, payload: []byte("hello downlink")}
+	n, err := encodeData(buf[:], &f, nwk, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(buf[:n], want) {
+		t.Errorf("encodeData() = %x, want %x", buf[:n], want)
+	}
+
+	var d dataFrame
+	if err := decodeData(want, &d, nwk, app, 0x10000); err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(d.fopts, mustHex("020501")) || d.fctrl&fctrlACK == 0 || string(d.payload) != "hello downlink" {
+		t.Errorf("decodeData() = %+v", d)
+	}
+
+	// FOpts only, with no port.
+	f = dataFrame{mtype: mtypeUnconfirmedUp, devAddr: 1, fopts: mustHex("0203")}
+	n, _ = encodeData(buf[:], &f, nwk, app)
+	if err := decodeData(buf[:n], &d, nwk, app, 0); err != nil || d.hasPort || !bytes.Equal(d.fopts, f.fopts) {
+		t.Errorf("decodeData() = %+v, %v", d, err)
+	}
+}
+
+func TestFOptsErrors(t *testing.T) {
+	nwk, app := testKeys(t)
+	var buf [MaxPHYPayload]byte
+	f := dataFrame{fopts: make([]byte, 16)}
+	if _, err := encodeData(buf[:], &f, nwk, app); err != ErrInvalidFrame {
+		t.Errorf("16 byte fopts error = %v, want ErrInvalidFrame", err)
+	}
+	f = dataFrame{fopts: []byte{2}, hasPort: true, port: 0}
+	if _, err := encodeData(buf[:], &f, nwk, app); err != ErrInvalidFrame {
+		t.Errorf("fopts with port 0 error = %v, want ErrInvalidFrame", err)
+	}
+
+	// FOptsLen past the end of the frame.
+	var d dataFrame
+	if err := decodeData(mustHex("40f17dbe490f020001954378762b11ff0d"), &d, nwk, app, 0); err != ErrInvalidPacketLength {
+		t.Errorf("long FOptsLen error = %v, want ErrInvalidPacketLength", err)
+	}
+
+	// FOpts with port 0 and a good MIC.
+	b := mustHex("60010000000100000200060000000000")
+	m := nwk.dataMIC(dirDown, 1, 0, b[:len(b)-4])
+	copy(b[len(b)-4:], m[:])
+	if err := decodeData(b, &d, nwk, app, 0); err != ErrInvalidFrame {
+		t.Errorf("fopts with port 0 error = %v, want ErrInvalidFrame", err)
+	}
+}

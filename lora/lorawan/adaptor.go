@@ -22,6 +22,9 @@ var (
 	ErrUndefinedRegionSettings = errors.New("undefined Regionnal Settings ")
 	ErrInvalidDataRate         = errors.New("invalid data rate")
 	ErrDevNonceOverflow        = errors.New("no DevNonce left")
+	ErrNotActivated            = errors.New("device has not joined")
+	ErrInvalidPort             = errors.New("invalid FPort")
+	ErrNoChannel               = errors.New("no channel for the data rate")
 )
 
 const (

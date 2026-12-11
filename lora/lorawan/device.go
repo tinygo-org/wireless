@@ -34,6 +34,8 @@ type Session struct {
 	RX1DROffset uint8
 	RX2Freq     uint32
 	RX2DataRate uint8
+	// MaxDutyCycle limits the time on air of all channels to 1/2^n.
+	MaxDutyCycle uint8
 }
 
 // Device is a LoRaWAN 1.0.4 Class A end device. It does not allocate after
@@ -54,6 +56,9 @@ type Device struct {
 	// RXTimeout is how long RX2 listens. It covers a whole downlink, since
 	// some radios drop a packet that is still arriving at the timeout.
 	RXTimeout time.Duration
+	// Battery returns the battery level for DevStatusAns: 0 on external
+	// power, 1 to 254 from empty to full, 255 when not known.
+	Battery func() uint8
 
 	Session   Session
 	activated bool
@@ -61,6 +66,15 @@ type Device struct {
 	appKey, nwkSKey, appSKey cipherKey
 	joinAttempt              int
 	ackPending               bool
+	mac                      macQueue
+	chMask                   region.ChannelMask
+	txEnd                    time.Time
+
+	linkCheck   LinkCheck
+	linkCheckOK bool
+	gpsTime     time.Duration
+	gpsTimeAt   time.Time
+	gpsTimeOK   bool
 
 	tx [MaxPHYPayload]byte
 	rx [MaxPHYPayload]byte
@@ -226,7 +240,8 @@ func (d *Device) transmit(freq uint32, dr, power uint8, b []byte) (time.Time, er
 	if err := d.Radio.Tx(b, txTimeoutMs); err != nil {
 		return time.Time{}, err
 	}
-	return d.now(), nil
+	d.txEnd = d.now()
+	return d.txEnd, nil
 }
 
 // rxWindow listens from start until end, or for RXTimeout when end is zero.
@@ -270,7 +285,7 @@ type Downlink struct {
 
 // Send sends an unconfirmed uplink on port 1 to 223 and listens in RX1 and RX2
 // for a downlink. It repeats the uplink up to NbTrans times until a downlink
-// arrives.
+// arrives. Port 0 with no data sends only the pending MAC commands.
 func (d *Device) Send(port uint8, data []byte) (Downlink, error) {
 	return d.send(port, data, false)
 }
@@ -291,7 +306,7 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if !d.activated {
 		return Downlink{}, ErrNotActivated
 	}
-	if port == 0 || port > 223 {
+	if port > 223 || port == 0 && len(data) > 0 {
 		return Downlink{}, ErrInvalidPort
 	}
 	s := &d.Session
@@ -303,10 +318,14 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if maxPayload == 0 {
 		return Downlink{}, ErrInvalidDataRate
 	}
-	if 8+len(data) > maxPayload {
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
+	size := 7 + len(f.fopts) + len(data)
+	if f.hasPort {
+		size++
+	}
+	if size > maxPayload {
 		return Downlink{}, ErrFrmPayloadTooLarge
 	}
-	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, hasPort: true, port: port, payload: data}
 	if confirmed {
 		f.mtype = mtypeConfirmedUp
 	}
@@ -333,6 +352,7 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 		}
 		s.FCntUp = f.fCnt + 1
 		d.ackPending = false
+		d.mac.sent()
 		if dl, err = d.receive(end, freq, dr); err != nil {
 			return dl, err
 		}
@@ -384,8 +404,12 @@ func (d *Device) downlink(b []byte) (Downlink, error) {
 	}
 	d.Session.FCntDown = f.fCnt + 1
 	d.ackPending = f.mtype == mtypeConfirmedDown
+	d.mac.downlink()
+	d.handleMAC(f.fopts)
 	dl := Downlink{Received: true, Ack: f.fctrl&fctrlACK != 0, FPending: f.fctrl&fctrlFPending != 0}
-	if f.hasPort && f.port > 0 {
+	if f.hasPort && f.port == 0 {
+		d.handleMAC(f.payload)
+	} else if f.hasPort {
 		dl.Port = f.port
 		dl.Payload = f.payload
 	}

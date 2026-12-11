@@ -402,10 +402,11 @@ func TestSendErrors(t *testing.T) {
 		t.Errorf("not activated = %v", err)
 	}
 	d.ActivateABP(testDevAddr, testNwkSKey, testAppSKey)
-	for _, port := range []uint8{0, 224} {
-		if _, err := d.Send(port, nil); err != ErrInvalidPort {
-			t.Errorf("port %d = %v", port, err)
-		}
+	if _, err := d.Send(224, nil); err != ErrInvalidPort {
+		t.Errorf("port 224 = %v", err)
+	}
+	if _, err := d.Send(0, []byte{1}); err != ErrInvalidPort {
+		t.Errorf("port 0 with data = %v", err)
 	}
 	d.Session.DataRate = 0
 	if _, err := d.Send(1, make([]byte, 52)); err != ErrFrmPayloadTooLarge {

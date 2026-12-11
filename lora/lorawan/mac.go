@@ -102,6 +102,12 @@ func (d *Device) handleMAC(b []byte) {
 
 func (d *Device) macCommand(cid byte, p []byte) {
 	switch cid {
+	case cidTxParamSetup:
+		// Only regions with TxParamSetupReq answer it, TS001-1.0.4 TxParamSetupReq.
+		if d.Plan.TxParamSetup(p[0]) {
+			d.Session.DataRate = max(d.Session.DataRate, d.Plan.MinDataRate())
+			d.mac.add(cidTxParamSetup)
+		}
 	case cidNewChannel:
 		raw := uint32(p[1]) | uint32(p[2])<<8 | uint32(p[3])<<16
 		freqOK, drOK := d.Plan.NewChannel(p[0], raw, p[4]&0x0f, p[4]>>4)

@@ -286,3 +286,23 @@ func TestNewChannelAndDlChannel(t *testing.T) {
 		t.Errorf("US915 answer = %x", got)
 	}
 }
+
+func TestTxParamSetup(t *testing.T) {
+	d, _ := newABPDevice(t, &region.AU915Plan{})
+	d.handleMAC([]byte{cidTxParamSetup, 0x05})
+	d.Session.DataRate = 0
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidTxParamSetup}) {
+		t.Errorf("answer = %x", got)
+	}
+	// The dwell time raises the data rate to DR2.
+	d.handleMAC([]byte{cidTxParamSetup, 0x15})
+	if d.Session.DataRate != 2 {
+		t.Errorf("DataRate = %d, want 2", d.Session.DataRate)
+	}
+
+	eu, _ := newABPDevice(t, &region.EU868Plan{})
+	eu.handleMAC([]byte{cidTxParamSetup, 0x05})
+	if got := eu.mac.pending(); len(got) != 0 {
+		t.Errorf("EU868 answer = %x", got)
+	}
+}

@@ -91,8 +91,7 @@ func Join(otaa *Otaa, session *Session) error {
 		// Prepare radio for Join Tx
 		applyChannelConfig(joinRequestChannel)
 		ActiveRadio.SetIqMode(lora.IQStandard)
-		ActiveRadio.Tx(payload, LORA_TX_TIMEOUT)
-		if err != nil {
+		if err := ActiveRadio.Tx(payload, LORA_TX_TIMEOUT); err != nil {
 			return err
 		}
 
@@ -132,11 +131,7 @@ func SendUplink(data []uint8, session *Session) error {
 
 	applyChannelConfig(regionSettings.UplinkChannel())
 	ActiveRadio.SetIqMode(lora.IQStandard)
-	ActiveRadio.Tx(payload, LORA_TX_TIMEOUT)
-	if err != nil {
-		return err
-	}
-	return nil
+	return ActiveRadio.Tx(payload, LORA_TX_TIMEOUT)
 }
 
 func ListenDownlink() error {

@@ -36,6 +36,8 @@ type Session struct {
 	RX2DataRate uint8
 	// MaxDutyCycle limits the time on air of all channels to 1/2^n.
 	MaxDutyCycle uint8
+	// ADRAckCnt counts uplinks since the last downlink.
+	ADRAckCnt uint32
 }
 
 // Device is a LoRaWAN 1.0.4 Class A end device. It does not allocate after
@@ -50,6 +52,10 @@ type Device struct {
 	// DevNonce is the next join DevNonce. Save it, since the network
 	// rejects a DevNonce it has seen, TS001-1.0.4 section 6.2.4.
 	DevNonce uint16
+
+	// ADR lets the network set the data rate and TX power, and backs off
+	// when the network does not answer.
+	ADR bool
 
 	// MaxTxPower limits the TX power in dBm. 0 is no limit.
 	MaxTxPower int8
@@ -356,12 +362,16 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if s.FCntUp == 0xffffffff {
 		return Downlink{}, ErrFCntOverflow
 	}
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
+	if d.ADR {
+		f.fctrl |= fctrlADR
+	}
+	d.adrUplink(&f)
 	dr := s.DataRate
 	maxPayload := int(d.Plan.MaxPayload(dr))
 	if maxPayload == 0 {
 		return Downlink{}, ErrInvalidDataRate
 	}
-	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
 	size := 7 + len(f.fopts) + len(data)
 	if f.hasPort {
 		size++
@@ -392,6 +402,9 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 		end, err := d.transmit(freq, dr, s.TxPower, d.tx[:n], i > 0)
 		if err != nil {
 			return Downlink{}, err
+		}
+		if i == 0 && d.ADR {
+			s.ADRAckCnt++
 		}
 		s.FCntUp = f.fCnt + 1
 		d.ackPending = false
@@ -446,6 +459,7 @@ func (d *Device) downlink(b []byte) (Downlink, error) {
 		return Downlink{}, ErrInvalidFrame
 	}
 	d.Session.FCntDown = f.fCnt + 1
+	d.Session.ADRAckCnt = 0
 	d.ackPending = f.mtype == mtypeConfirmedDown
 	d.mac.downlink()
 	d.handleMAC(f.fopts)

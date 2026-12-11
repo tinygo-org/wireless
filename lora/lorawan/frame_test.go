@@ -1,0 +1,115 @@
+package lorawan
+
+import (
+	"bytes"
+	"testing"
+)
+
+func testKeys(t testing.TB) (nwk, app *cipherKey) {
+	return testKey(t, testNwkSKey), testKey(t, testAppSKey)
+}
+
+func TestEncodeData(t *testing.T) {
+	nwk, app := testKeys(t)
+	var buf [MaxPHYPayload]byte
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: 0x49be7df1, fCnt: 2, hasPort: true, port: 1, payload: []byte("test")}
+	n, err := encodeData(buf[:], &f, nwk, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := mustHex(frameCryptoTests[0].frame); !bytes.Equal(buf[:n], want) {
+		t.Errorf("encodeData() = %x, want %x", buf[:n], want)
+	}
+	if string(f.payload) != "test" {
+		t.Error("encodeData() changed the payload")
+	}
+
+	b := make([]byte, 40)
+	for i := range b {
+		b[i] = byte(i)
+	}
+	f = dataFrame{mtype: mtypeConfirmedUp, devAddr: 0x26011234, fctrl: fctrlADR, fCnt: 0x10203, hasPort: true, port: 10, payload: b}
+	n, err = encodeData(buf[:], &f, nwk, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := mustHex(frameCryptoTests[1].frame); !bytes.Equal(buf[:n], want) {
+		t.Errorf("encodeData() = %x, want %x", buf[:n], want)
+	}
+
+	if n := testing.AllocsPerRun(10, func() { encodeData(buf[:], &f, nwk, app) }); n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}
+
+func TestEncodeDataErrors(t *testing.T) {
+	nwk, app := testKeys(t)
+	var buf [MaxPHYPayload]byte
+	f := dataFrame{payload: []byte{1}}
+	if _, err := encodeData(buf[:], &f, nwk, app); err != ErrInvalidFrame {
+		t.Errorf("payload without port error = %v, want ErrInvalidFrame", err)
+	}
+	f = dataFrame{hasPort: true, port: 1, payload: make([]byte, MaxPHYPayload)}
+	if _, err := encodeData(buf[:], &f, nwk, app); err != ErrFrmPayloadTooLarge {
+		t.Errorf("large payload error = %v, want ErrFrmPayloadTooLarge", err)
+	}
+}
+
+func TestDecodeData(t *testing.T) {
+	nwk, app := testKeys(t)
+	b := mustHex("603412012600070000651329235776")
+	var f dataFrame
+	if err := decodeData(b, &f, nwk, app, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f.mtype != mtypeUnconfirmedDown || f.devAddr != 0x26011234 || f.fCnt != 7 || !f.hasPort || f.port != 0 {
+		t.Errorf("decodeData() = %+v", f)
+	}
+	if !bytes.Equal(f.payload, mustHex("0603")) {
+		t.Errorf("payload = %x, want 0603", f.payload)
+	}
+
+	b = mustHex("40f17dbe4900020001954378762b11ff0d")
+	if err := decodeData(b, &f, nwk, app, 0); err != nil {
+		t.Fatal(err)
+	}
+	if string(f.payload) != "test" || f.port != 1 {
+		t.Errorf("payload = %q port %d", f.payload, f.port)
+	}
+
+	// The upper 16 bits of the frame counter come from the caller.
+	var buf [MaxPHYPayload]byte
+	up := dataFrame{mtype: mtypeUnconfirmedDown, devAddr: 1, fCnt: 0x30004}
+	n, _ := encodeData(buf[:], &up, nwk, app)
+	if err := decodeData(buf[:n], &f, nwk, app, 0x30000); err != nil || f.fCnt != 0x30004 || f.hasPort {
+		t.Errorf("decodeData() = %+v, %v", f, err)
+	}
+	n, _ = encodeData(buf[:], &up, nwk, app)
+	if err := decodeData(buf[:n], &f, nwk, app, 0); err != ErrInvalidMic {
+		t.Errorf("wrong upper fCnt error = %v, want ErrInvalidMic", err)
+	}
+
+	b = mustHex("603412012600070000651329235776")
+	if n := testing.AllocsPerRun(10, func() { decodeData(b, &f, nwk, app, 0) }); n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}
+
+func TestDecodeDataErrors(t *testing.T) {
+	nwk, app := testKeys(t)
+	var f dataFrame
+	for _, tt := range []struct {
+		name  string
+		frame string
+		err   error
+	}{
+		{"short", "40f17dbe490002", ErrInvalidPacketLength},
+		{"bad mic", "40f17dbe4900020001954378762b11ff0e", ErrInvalidMic},
+		{"join request", "0008070605040302011817161514131211020172e74b6a", ErrInvalidFrame},
+		{"major", "41f17dbe4900020001954378762b11ff0d", ErrInvalidFrame},
+	} {
+		if err := decodeData(mustHex(tt.frame), &f, nwk, app, 0); err != tt.err {
+			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.err)
+		}
+	}
+}

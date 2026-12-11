@@ -1,0 +1,122 @@
+package lorawan
+
+import (
+	"encoding/binary"
+	"errors"
+)
+
+var ErrInvalidFrame = errors.New("invalid frame")
+
+// MaxPHYPayload is the largest LoRa packet.
+const MaxPHYPayload = 255
+
+// MType values, TS001-1.0.4 section 4.2.1.
+const (
+	mtypeJoinRequest     = 0
+	mtypeJoinAccept      = 1
+	mtypeUnconfirmedUp   = 2
+	mtypeUnconfirmedDown = 3
+	mtypeConfirmedUp     = 4
+	mtypeConfirmedDown   = 5
+)
+
+// FCtrl bits, TS001-1.0.4 section 4.3.1.
+const (
+	fctrlADR       = 0x80
+	fctrlADRACKReq = 0x40
+	fctrlACK       = 0x20
+	fctrlFPending  = 0x10
+)
+
+// dataFrame is a data frame with its payload in plain text.
+type dataFrame struct {
+	mtype   uint8
+	devAddr uint32
+	fctrl   uint8
+	fCnt    uint32
+	hasPort bool
+	port    uint8
+	payload []byte
+}
+
+func (f *dataFrame) dir() uint8 {
+	if f.mtype == mtypeUnconfirmedDown || f.mtype == mtypeConfirmedDown {
+		return dirDown
+	}
+	return dirUp
+}
+
+// encodeData writes f to dst and returns its length. FRMPayload is encrypted
+// with nwk for port 0 and with app for others.
+func encodeData(dst []byte, f *dataFrame, nwk, app *cipherKey) (int, error) {
+	n := 8 + 4
+	if f.hasPort {
+		n += 1 + len(f.payload)
+	} else if len(f.payload) > 0 {
+		return 0, ErrInvalidFrame
+	}
+	if n > len(dst) {
+		return 0, ErrFrmPayloadTooLarge
+	}
+	dst[0] = f.mtype << 5
+	binary.LittleEndian.PutUint32(dst[1:], f.devAddr)
+	dst[5] = f.fctrl &^ 0x0f
+	binary.LittleEndian.PutUint16(dst[6:], uint16(f.fCnt))
+	i := 8
+	if f.hasPort {
+		dst[i] = f.port
+		i++
+		copy(dst[i:], f.payload)
+		k := app
+		if f.port == 0 {
+			k = nwk
+		}
+		k.crypt(f.dir(), f.devAddr, f.fCnt, dst[i:i+len(f.payload)])
+		i += len(f.payload)
+	}
+	mic := nwk.dataMIC(f.dir(), f.devAddr, f.fCnt, dst[:i])
+	copy(dst[i:], mic[:])
+	return i + 4, nil
+}
+
+// decodeData decodes and decrypts the data frame b in place. fCnt gives the
+// upper 16 bits of the frame counter. f.payload points into b.
+func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, fCnt uint32) error {
+	if len(b) < 12 {
+		return ErrInvalidPacketLength
+	}
+	mhdr := b[0]
+	if mhdr&0x03 != 0 {
+		return ErrInvalidFrame
+	}
+	f.mtype = mhdr >> 5
+	switch f.mtype {
+	case mtypeUnconfirmedUp, mtypeUnconfirmedDown, mtypeConfirmedUp, mtypeConfirmedDown:
+	default:
+		return ErrInvalidFrame
+	}
+	f.devAddr = binary.LittleEndian.Uint32(b[1:])
+	f.fctrl = b[5]
+	if f.fctrl&0x0f != 0 {
+		return ErrInvalidFrame
+	}
+	f.fCnt = fCnt&0xffff0000 | uint32(binary.LittleEndian.Uint16(b[6:]))
+	n := len(b) - 4
+	if [4]byte(b[n:]) != nwk.dataMIC(f.dir(), f.devAddr, f.fCnt, b[:n]) {
+		return ErrInvalidMic
+	}
+	i := 8
+	f.hasPort = i < n
+	f.port = 0
+	f.payload = nil
+	if f.hasPort {
+		f.port = b[i]
+		f.payload = b[i+1 : n]
+		k := app
+		if f.port == 0 {
+			k = nwk
+		}
+		k.crypt(f.dir(), f.devAddr, f.fCnt, f.payload)
+	}
+	return nil
+}

@@ -196,3 +196,20 @@ func TestLinkADRBlock(t *testing.T) {
 		t.Errorf("answers = %x", got)
 	}
 }
+
+func TestDutyCycleAndDevStatus(t *testing.T) {
+	d, _ := newABPDevice(t, &region.EU868Plan{})
+	d.handleMAC([]byte{cidDutyCycle, 0x07, cidDevStatus})
+	if d.Session.MaxDutyCycle != 7 {
+		t.Errorf("MaxDutyCycle = %d", d.Session.MaxDutyCycle)
+	}
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidDutyCycle, cidDevStatus, 255, 0}) {
+		t.Errorf("answers = %x", got)
+	}
+	d.mac.sent()
+	d.Battery = func() uint8 { return 100 }
+	d.handleMAC([]byte{cidDevStatus})
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidDevStatus, 100, 0}) {
+		t.Errorf("answer = %x", got)
+	}
+}

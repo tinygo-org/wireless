@@ -122,6 +122,16 @@ func (d *Device) handleMAC(b []byte) {
 
 func (d *Device) macCommand(cid byte, p []byte) {
 	switch cid {
+	case cidDutyCycle:
+		d.Session.MaxDutyCycle = p[0] & 0x0f
+		d.mac.add(cidDutyCycle)
+	case cidDevStatus:
+		battery := byte(255)
+		if d.Battery != nil {
+			battery = d.Battery()
+		}
+		// The radio API has no SNR, so the margin is 0.
+		d.mac.add(cidDevStatus, battery, 0)
 	case cidLinkCheck:
 		d.linkCheck = LinkCheck{Margin: p[0], Gateways: p[1]}
 		d.linkCheckOK = true

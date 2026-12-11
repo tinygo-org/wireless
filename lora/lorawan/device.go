@@ -36,6 +36,8 @@ type Session struct {
 	RX2DataRate uint8
 	// MaxDutyCycle limits the time on air of all channels to 1/2^n.
 	MaxDutyCycle uint8
+	// ADRAckCnt counts uplinks since the last downlink.
+	ADRAckCnt uint32
 }
 
 // Device is a LoRaWAN 1.0.4 Class A end device. It does not allocate after
@@ -50,6 +52,10 @@ type Device struct {
 	// DevNonce is the next join DevNonce. Save it, since the network
 	// rejects a DevNonce it has seen, TS001-1.0.4 section 6.2.4.
 	DevNonce uint16
+
+	// ADR lets the network set the data rate and TX power, and backs off
+	// when the network does not answer.
+	ADR bool
 
 	// MaxTxPower limits the TX power in dBm. 0 is no limit.
 	MaxTxPower int8
@@ -67,6 +73,8 @@ type Device struct {
 	joinAttempt              int
 	ackPending               bool
 	mac                      macQueue
+	bandFree                 [region.MaxBands]time.Time
+	aggFree                  time.Time
 	chMask                   region.ChannelMask
 	txEnd                    time.Time
 
@@ -128,7 +136,7 @@ func (d *Device) Join() error {
 	freq, dr := d.Plan.JoinChannel(d.joinAttempt)
 	d.joinAttempt++
 	d.DevNonce++
-	end, err := d.transmit(freq, dr, 0, d.tx[:n])
+	end, err := d.transmit(freq, dr, 0, d.tx[:n], false)
 	if err != nil {
 		return err
 	}
@@ -208,10 +216,10 @@ func (d *Device) setSession(s *Session) error {
 	return nil
 }
 
-func (d *Device) setModulation(freq uint32, dr uint8) error {
+func (d *Device) setModulation(freq uint32, dr uint8) (region.DataRate, error) {
 	m, ok := d.Plan.DataRate(dr)
 	if !ok {
-		return ErrInvalidDataRate
+		return m, ErrInvalidDataRate
 	}
 	d.Radio.SetFrequency(freq)
 	d.Radio.SetBandwidth(m.Bandwidth)
@@ -219,12 +227,46 @@ func (d *Device) setModulation(freq uint32, dr uint8) error {
 	d.Radio.SetCodingRate(m.CodingRate)
 	d.Radio.SetPreambleLength(preambleLength)
 	d.Radio.SetHeaderType(lora.HeaderExplicit)
-	return nil
+	return m, nil
 }
 
-// transmit sends b and returns the time the transmission ended.
-func (d *Device) transmit(freq uint32, dr, power uint8, b []byte) (time.Time, error) {
-	if err := d.setModulation(freq, dr); err != nil {
+// DutyCycleWait returns how long to wait until the duty cycle limits allow
+// an uplink on any band.
+func (d *Device) DutyCycleWait() time.Duration {
+	if d.now == nil {
+		return 0
+	}
+	free := d.aggFree
+	for _, t := range d.bandFree {
+		if t.After(free) {
+			free = t
+		}
+	}
+	return max(free.Sub(d.now()), 0)
+}
+
+// txWait returns how long to wait before sending on a band.
+func (d *Device) txWait(band int) time.Duration {
+	free := d.aggFree
+	if d.bandFree[band].After(free) {
+		free = d.bandFree[band]
+	}
+	return max(free.Sub(d.now()), 0)
+}
+
+// transmit sends b and returns the time the transmission ended. When the
+// duty cycle does not allow it yet, it waits if wait is set and otherwise
+// returns ErrDutyCycle.
+func (d *Device) transmit(freq uint32, dr, power uint8, b []byte, wait bool) (time.Time, error) {
+	band, divisor := d.Plan.Band(freq)
+	if w := d.txWait(band); w > 0 {
+		if !wait {
+			return time.Time{}, ErrDutyCycle
+		}
+		d.sleep(w)
+	}
+	m, err := d.setModulation(freq, dr)
+	if err != nil {
 		return time.Time{}, err
 	}
 	dBm, ok := d.Plan.TxPower(power)
@@ -241,13 +283,20 @@ func (d *Device) transmit(freq uint32, dr, power uint8, b []byte) (time.Time, er
 		return time.Time{}, err
 	}
 	d.txEnd = d.now()
+	toa := m.TimeOnAir(len(b))
+	if divisor > 0 {
+		d.bandFree[band] = d.txEnd.Add(toa * time.Duration(divisor-1))
+	}
+	if n := d.Session.MaxDutyCycle; n > 0 {
+		d.aggFree = d.txEnd.Add(toa * time.Duration(1<<n-1))
+	}
 	return d.txEnd, nil
 }
 
 // rxWindow listens from start until end, or for RXTimeout when end is zero.
 // It returns a copy of the packet in d.rx, or nil.
 func (d *Device) rxWindow(start, end time.Time, freq uint32, dr uint8) ([]byte, error) {
-	if err := d.setModulation(freq, dr); err != nil {
+	if _, err := d.setModulation(freq, dr); err != nil {
 		return nil, err
 	}
 	d.Radio.SetIqMode(lora.IQInverted)
@@ -313,12 +362,16 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if s.FCntUp == 0xffffffff {
 		return Downlink{}, ErrFCntOverflow
 	}
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
+	if d.ADR {
+		f.fctrl |= fctrlADR
+	}
+	d.adrUplink(&f)
 	dr := s.DataRate
 	maxPayload := int(d.Plan.MaxPayload(dr))
 	if maxPayload == 0 {
 		return Downlink{}, ErrInvalidDataRate
 	}
-	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
 	size := 7 + len(f.fopts) + len(data)
 	if f.hasPort {
 		size++
@@ -346,9 +399,12 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 		if !ok {
 			return Downlink{}, ErrNoChannel
 		}
-		end, err := d.transmit(freq, dr, s.TxPower, d.tx[:n])
+		end, err := d.transmit(freq, dr, s.TxPower, d.tx[:n], i > 0)
 		if err != nil {
 			return Downlink{}, err
+		}
+		if i == 0 && d.ADR {
+			s.ADRAckCnt++
 		}
 		s.FCntUp = f.fCnt + 1
 		d.ackPending = false
@@ -403,6 +459,7 @@ func (d *Device) downlink(b []byte) (Downlink, error) {
 		return Downlink{}, ErrInvalidFrame
 	}
 	d.Session.FCntDown = f.fCnt + 1
+	d.Session.ADRAckCnt = 0
 	d.ackPending = f.mtype == mtypeConfirmedDown
 	d.mac.downlink()
 	d.handleMAC(f.fopts)

@@ -252,3 +252,5 @@ func (f *fixedPlan) TxParamSetup(param uint8) bool {
 	f.maxEIRP = maxEIRPs[param&0x0f]
 	return true
 }
+
+func (f *fixedPlan) Band(freq uint32) (int, uint16) { return 0, 0 }

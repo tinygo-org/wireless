@@ -101,7 +101,7 @@ func main() {
 		if err != nil {
 			println("Uplink error:", err.Error())
 		} else {
-			println("Uplink success, msg=", string(payload))
+			println("Uplink success, count", upCount)
 		}
 		if dl.Received {
 			println("Downlink on port", dl.Port, "payload", hex.EncodeToString(dl.Payload))

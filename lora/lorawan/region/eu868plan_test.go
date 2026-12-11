@@ -169,3 +169,26 @@ func TestEU868NewChannel(t *testing.T) {
 		t.Error("TxParamSetup() ok")
 	}
 }
+
+func TestEU868Band(t *testing.T) {
+	p := newEU868(t)
+	for _, tt := range []struct {
+		freq    uint32
+		band    int
+		divisor uint16
+	}{
+		{868100000, 2, 100},
+		{867100000, 1, 100},
+		{869525000, 4, 10},
+		{864000000, 0, 1000},
+		{868650000, 0, 0},
+	} {
+		if b, d := p.Band(tt.freq); b != tt.band || d != tt.divisor {
+			t.Errorf("Band(%d) = %d, %d", tt.freq, b, d)
+		}
+	}
+	us := &US915Plan{}
+	if _, d := us.Band(902300000); d != 0 {
+		t.Error("US915 has a duty cycle")
+	}
+}

@@ -106,6 +106,15 @@ func (d *Device) handleMAC(b []byte) {
 		if n < 0 || 1+n > len(b) {
 			return
 		}
+		if b[0] == cidLinkADR {
+			k := 5
+			for k+5 <= len(b) && b[k] == cidLinkADR {
+				k += 5
+			}
+			d.linkADR(b[:k])
+			b = b[k:]
+			continue
+		}
 		d.macCommand(b[0], b[1:1+n])
 		b = b[1+n:]
 	}
@@ -120,6 +129,55 @@ func (d *Device) macCommand(cid byte, p []byte) {
 		d.gpsTime = time.Duration(binary.LittleEndian.Uint32(p))*time.Second + time.Duration(p[4])*time.Second/256
 		d.gpsTimeAt = d.txEnd
 		d.gpsTimeOK = true
+	}
+}
+
+// linkADR runs a block of LinkADRReq commands. The channel masks add up and
+// the last command gives the data rate, TX power and NbTrans. Nothing changes
+// unless all of it is accepted, TS001-1.0.4 LinkADRReq.
+func (d *Device) linkADR(block []byte) {
+	m := d.Plan.Mask()
+	maskOK := true
+	for i := 0; i < len(block); i += 5 {
+		mask := binary.LittleEndian.Uint16(block[i+2:])
+		cntl := block[i+4] >> 4 & 0x07
+		if !d.Plan.ApplyChMask(&m, cntl, mask) {
+			maskOK = false
+		}
+	}
+	last := block[len(block)-5:]
+	dr, power, nb := last[1]>>4, last[1]&0x0f, last[4]&0x0f
+	if dr == 0x0f {
+		dr = d.Session.DataRate
+	}
+	mOK, drOK := d.Plan.CheckMask(&m, dr)
+	maskOK = maskOK && mOK
+	powerOK := power == 0x0f
+	if !powerOK {
+		_, powerOK = d.Plan.TxPower(power)
+	}
+	var status byte
+	if powerOK {
+		status |= 0x04
+	}
+	if drOK {
+		status |= 0x02
+	}
+	if maskOK {
+		status |= 0x01
+	}
+	if status == 0x07 {
+		d.Plan.SetMask(&m)
+		d.Session.DataRate = dr
+		if power != 0x0f {
+			d.Session.TxPower = power
+		}
+		if nb != 0 {
+			d.Session.NbTrans = nb
+		}
+	}
+	for i := 0; i < len(block); i += 5 {
+		d.mac.add(cidLinkADR, status)
 	}
 }
 

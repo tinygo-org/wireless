@@ -124,3 +124,75 @@ func TestDeviceTime(t *testing.T) {
 		t.Errorf("NetworkTime() = %v, want %v", now, want)
 	}
 }
+
+func linkADRReq(dr, power uint8, mask uint16, cntl, nb uint8) []byte {
+	return []byte{cidLinkADR, dr<<4 | power, byte(mask), byte(mask >> 8), cntl<<4 | nb}
+}
+
+func TestLinkADR(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.handleMAC(linkADRReq(5, 2, 0x0003, 0, 2))
+	s := d.Session
+	if s.DataRate != 5 || s.TxPower != 2 || s.NbTrans != 2 || d.Plan.Mask()[0] != 3 {
+		t.Errorf("session = %+v, mask %x", s, d.Plan.Mask())
+	}
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidLinkADR, 0x07}) {
+		t.Errorf("answer = %x", got)
+	}
+	d.mac.sent()
+
+	// Keep the data rate, TX power and NbTrans.
+	d.handleMAC(linkADRReq(15, 15, 0x0007, 0, 0))
+	if s := d.Session; s.DataRate != 5 || s.TxPower != 2 || s.NbTrans != 2 || d.Plan.Mask()[0] != 7 {
+		t.Errorf("session = %+v", s)
+	}
+	d.mac.sent()
+
+	// One bad field rejects all.
+	d.handleMAC(linkADRReq(3, 9, 0x0001, 0, 1))
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidLinkADR, 0x03}) {
+		t.Errorf("power NACK answer = %x", got)
+	}
+	if s := d.Session; s.DataRate != 5 || d.Plan.Mask()[0] != 7 {
+		t.Errorf("changed after NACK: %+v", s)
+	}
+	d.mac.sent()
+	d.handleMAC(linkADRReq(6, 0, 0x0007, 0, 1))
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidLinkADR, 0x05}) {
+		t.Errorf("DR NACK answer = %x", got)
+	}
+	d.mac.sent()
+	d.handleMAC(linkADRReq(0, 0, 0x0010, 0, 1))
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidLinkADR, 0x04}) {
+		t.Errorf("mask NACK answer = %x", got)
+	}
+	d.mac.sent()
+
+	// The answer goes out in the next uplink.
+	r.push(testDownlink(t, dataFrame{fopts: linkADRReq(4, 1, 0x0001, 0, 1)}))
+	d.Send(1, nil)
+	d.Send(1, nil)
+	tx := r.txOps()
+	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidLinkADR, 0x07}) || tx[len(tx)-1].sf != 8 {
+		t.Errorf("fopts = %x, sf %d", f.fopts, tx[len(tx)-1].sf)
+	}
+}
+
+func TestLinkADRBlock(t *testing.T) {
+	d, _ := newABPDevice(t, &region.US915Plan{})
+	var b []byte
+	b = append(b, linkADRReq(0, 0, 0, 7, 0)...)
+	b = append(b, linkADRReq(0, 0, 0xff00, 0, 0)...)
+	b = append(b, linkADRReq(3, 1, 0x0002, 4, 1)...)
+	b = append(b, cidDevStatus)
+	d.handleMAC(b)
+	if m := d.Plan.Mask(); m != (region.ChannelMask{0xff00, 0, 0, 0, 0x02}) {
+		t.Errorf("mask = %x", m)
+	}
+	if s := d.Session; s.DataRate != 3 || s.TxPower != 1 || s.NbTrans != 1 {
+		t.Errorf("session = %+v", s)
+	}
+	if got := d.mac.pending(); !bytes.Equal(got[:6], []byte{cidLinkADR, 7, cidLinkADR, 7, cidLinkADR, 7}) {
+		t.Errorf("answers = %x", got)
+	}
+}

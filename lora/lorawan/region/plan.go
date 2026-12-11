@@ -70,7 +70,13 @@ type Plan interface {
 	// TxParamSetup applies a TxParamSetupReq. It is false when the region
 	// does not support it.
 	TxParamSetup(param uint8) bool
+	// Band returns the sub-band of a frequency, below MaxBands, and its duty
+	// cycle as 1/divisor. A divisor of 0 is no limit.
+	Band(freq uint32) (band int, divisor uint16)
 }
+
+// MaxBands is the most sub-bands of a region.
+const MaxBands = 8
 
 // rng is a xorshift32 generator for channel selection.
 type rng uint32

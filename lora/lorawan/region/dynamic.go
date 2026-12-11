@@ -17,6 +17,12 @@ type dynamicParams struct {
 	freqMin       uint32
 	freqMax       uint32
 	txParamSetup  bool
+	bands         []band
+}
+
+type band struct {
+	min, max uint32
+	divisor  uint16
 }
 
 type dynamicChannel struct {
@@ -226,4 +232,13 @@ func (d *dynamicPlan) TxParamSetup(param uint8) bool {
 	}
 	d.maxEIRP = maxEIRPs[param&0x0f]
 	return true
+}
+
+func (d *dynamicPlan) Band(freq uint32) (int, uint16) {
+	for i, b := range d.p.bands {
+		if freq >= b.min && freq < b.max {
+			return i, b.divisor
+		}
+	}
+	return 0, 0
 }

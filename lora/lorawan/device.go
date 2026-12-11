@@ -61,6 +61,7 @@ type Device struct {
 	appKey, nwkSKey, appSKey cipherKey
 	joinAttempt              int
 	ackPending               bool
+	mac                      macQueue
 
 	tx [MaxPHYPayload]byte
 	rx [MaxPHYPayload]byte
@@ -270,7 +271,7 @@ type Downlink struct {
 
 // Send sends an unconfirmed uplink on port 1 to 223 and listens in RX1 and RX2
 // for a downlink. It repeats the uplink up to NbTrans times until a downlink
-// arrives.
+// arrives. Port 0 with no data sends only the pending MAC commands.
 func (d *Device) Send(port uint8, data []byte) (Downlink, error) {
 	return d.send(port, data, false)
 }
@@ -291,7 +292,7 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if !d.activated {
 		return Downlink{}, ErrNotActivated
 	}
-	if port == 0 || port > 223 {
+	if port > 223 || port == 0 && len(data) > 0 {
 		return Downlink{}, ErrInvalidPort
 	}
 	s := &d.Session
@@ -303,10 +304,14 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 	if maxPayload == 0 {
 		return Downlink{}, ErrInvalidDataRate
 	}
-	if 8+len(data) > maxPayload {
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, fopts: d.mac.pending(), hasPort: port != 0, port: port, payload: data}
+	size := 7 + len(f.fopts) + len(data)
+	if f.hasPort {
+		size++
+	}
+	if size > maxPayload {
 		return Downlink{}, ErrFrmPayloadTooLarge
 	}
-	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, hasPort: true, port: port, payload: data}
 	if confirmed {
 		f.mtype = mtypeConfirmedUp
 	}
@@ -333,6 +338,7 @@ func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error)
 		}
 		s.FCntUp = f.fCnt + 1
 		d.ackPending = false
+		d.mac.sent()
 		if dl, err = d.receive(end, freq, dr); err != nil {
 			return dl, err
 		}
@@ -384,8 +390,12 @@ func (d *Device) downlink(b []byte) (Downlink, error) {
 	}
 	d.Session.FCntDown = f.fCnt + 1
 	d.ackPending = f.mtype == mtypeConfirmedDown
+	d.mac.downlink()
+	d.handleMAC(f.fopts)
 	dl := Downlink{Received: true, Ack: f.fctrl&fctrlACK != 0, FPending: f.fctrl&fctrlFPending != 0}
-	if f.hasPort && f.port > 0 {
+	if f.hasPort && f.port == 0 {
+		d.handleMAC(f.payload)
+	} else if f.hasPort {
 		dl.Port = f.port
 		dl.Payload = f.payload
 	}

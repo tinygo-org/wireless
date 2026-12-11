@@ -97,6 +97,8 @@ func main() {
 		payload = append(payload[:0], "Hello TinyGo #"...)
 		payload = strconv.AppendInt(payload, int64(upCount), 10)
 
+		// The duty cycle can still block the band of the join request.
+		time.Sleep(dev.DutyCycleWait())
 		dl, err := dev.Send(1, payload)
 		if err != nil {
 			println("Uplink error:", err.Error())

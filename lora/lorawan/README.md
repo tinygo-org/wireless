@@ -51,7 +51,7 @@ if dl.Received {
 
 Save `dev.DevNonce` and `dev.Session` in flash. The network rejects a join with a DevNonce it has seen, and `Resume` restores a session without a new join.
 
-Send returns `ErrDutyCycle` when the duty cycle does not allow an uplink yet. `DutyCycleWait` says how long to wait.
+Send returns `ErrDutyCycle` when the duty cycle does not allow an uplink yet. `DutyCycleWait` says how long to wait. With NbTrans above 1, Send waits for the duty cycle before each repeat, which takes about 2 minutes at SF12 in EU868.
 
 The SX127x driver drops a packet that is still arriving when Rx times out. RX1 listens until RX2 opens, so set `RXTimeout` long enough for a whole downlink in RX2.
 

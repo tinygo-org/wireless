@@ -34,6 +34,7 @@ type dataFrame struct {
 	devAddr uint32
 	fctrl   uint8
 	fCnt    uint32
+	fopts   []byte
 	hasPort bool
 	port    uint8
 	payload []byte
@@ -49,7 +50,10 @@ func (f *dataFrame) dir() uint8 {
 // encodeData writes f to dst and returns its length. FRMPayload is encrypted
 // with nwk for port 0 and with app for others.
 func encodeData(dst []byte, f *dataFrame, nwk, app *cipherKey) (int, error) {
-	n := 8 + 4
+	if len(f.fopts) > 15 || len(f.fopts) > 0 && f.hasPort && f.port == 0 {
+		return 0, ErrInvalidFrame
+	}
+	n := 8 + len(f.fopts) + 4
 	if f.hasPort {
 		n += 1 + len(f.payload)
 	} else if len(f.payload) > 0 {
@@ -60,9 +64,9 @@ func encodeData(dst []byte, f *dataFrame, nwk, app *cipherKey) (int, error) {
 	}
 	dst[0] = f.mtype << 5
 	binary.LittleEndian.PutUint32(dst[1:], f.devAddr)
-	dst[5] = f.fctrl &^ 0x0f
+	dst[5] = f.fctrl&^0x0f | uint8(len(f.fopts))
 	binary.LittleEndian.PutUint16(dst[6:], uint16(f.fCnt))
-	i := 8
+	i := 8 + copy(dst[8:], f.fopts)
 	if f.hasPort {
 		dst[i] = f.port
 		i++
@@ -97,20 +101,24 @@ func decodeData(b []byte, f *dataFrame, nwk, app *cipherKey, fCnt uint32) error 
 	}
 	f.devAddr = binary.LittleEndian.Uint32(b[1:])
 	f.fctrl = b[5]
-	if f.fctrl&0x0f != 0 {
-		return ErrInvalidFrame
-	}
+	i := 8 + int(f.fctrl&0x0f)
 	f.fCnt = fCnt&0xffff0000 | uint32(binary.LittleEndian.Uint16(b[6:]))
 	n := len(b) - 4
+	if i > n {
+		return ErrInvalidPacketLength
+	}
 	if [4]byte(b[n:]) != nwk.dataMIC(f.dir(), f.devAddr, f.fCnt, b[:n]) {
 		return ErrInvalidMic
 	}
-	i := 8
+	f.fopts = b[8:i]
 	f.hasPort = i < n
 	f.port = 0
 	f.payload = nil
 	if f.hasPort {
 		f.port = b[i]
+		if f.port == 0 && len(f.fopts) > 0 {
+			return ErrInvalidFrame
+		}
 		f.payload = b[i+1 : n]
 		k := app
 		if f.port == 0 {

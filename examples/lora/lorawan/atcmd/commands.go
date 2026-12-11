@@ -186,7 +186,20 @@ func port(p string) error {
 // Set ADR function of LoRaWAN module
 func adr(state string) error {
 	cmd := "ADR"
-	writeCommandOutput(cmd, state)
+	switch state {
+	case "ON":
+		dev.ADR = true
+	case "OFF":
+		dev.ADR = false
+	case "":
+	default:
+		return errInvalidCommand
+	}
+	if dev.ADR {
+		writeCommandOutput(cmd, "ON")
+	} else {
+		writeCommandOutput(cmd, "OFF")
+	}
 
 	return nil
 }
@@ -194,7 +207,17 @@ func adr(state string) error {
 // Use LoRaWAN defined DRx to set datarate of LoRaWAN AT modem.
 func dr(rate string) error {
 	cmd := "DR"
-	writeCommandOutput(cmd, rate)
+	if rate != "" {
+		if !dev.Activated() {
+			return lorawan.ErrNotActivated
+		}
+		n, err := strconv.Atoi(strings.TrimPrefix(rate, "DR"))
+		if err != nil || n < 0 || n > 15 || dev.Plan.MaxPayload(uint8(n)) == 0 {
+			return lorawan.ErrInvalidDataRate
+		}
+		dev.Session.DataRate = uint8(n)
+	}
+	writeCommandOutput(cmd, "DR"+strconv.Itoa(int(dev.Session.DataRate)))
 
 	return nil
 }

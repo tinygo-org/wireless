@@ -205,6 +205,12 @@ func (d *Device) linkADR(block []byte) {
 	if !powerOK {
 		_, powerOK = d.Plan.TxPower(power)
 	}
+	// Without ADR only 0xF is accepted for the data rate and TX power, as
+	// lr1_stack_mac_layer.c in Semtech LoRa Basics Modem.
+	if !d.ADR {
+		drOK = drOK && last[1]>>4 == 0x0f
+		powerOK = powerOK && power == 0x0f
+	}
 	var status byte
 	if powerOK {
 		status |= 0x04

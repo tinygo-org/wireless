@@ -149,3 +149,64 @@ func fullFCnt(next uint32, low uint16) (uint32, bool) {
 	}
 	return f, true
 }
+
+const (
+	joinRequestLen = 23
+	joinAcceptLen  = 17
+	cfListLen      = 16
+)
+
+// encodeJoinRequest writes a join request to dst, TS001-1.0.4 section 6.2.4.
+// The EUIs are in the usual order, most significant byte first.
+func encodeJoinRequest(dst []byte, joinEUI, devEUI *[8]byte, devNonce uint16, appKey *cipherKey) (int, error) {
+	if len(dst) < joinRequestLen {
+		return 0, ErrFrmPayloadTooLarge
+	}
+	dst[0] = mtypeJoinRequest << 5
+	for i := range 8 {
+		dst[1+i] = joinEUI[7-i]
+		dst[9+i] = devEUI[7-i]
+	}
+	binary.LittleEndian.PutUint16(dst[17:], devNonce)
+	mic := appKey.joinMIC(dst[:19])
+	copy(dst[19:], mic[:])
+	return joinRequestLen, nil
+}
+
+// joinAccept is a decoded join accept.
+type joinAccept struct {
+	joinNonceNetID [6]byte
+	netID          uint32
+	devAddr        uint32
+	dlSettings     uint8
+	rxDelay        uint8
+	hasCFList      bool
+	cfList         [cfListLen]byte
+}
+
+// decodeJoinAccept decrypts and checks the join accept b in place, TS001-1.0.4
+// section 6.2.5.
+func decodeJoinAccept(b []byte, appKey *cipherKey, ja *joinAccept) error {
+	if len(b) != joinAcceptLen && len(b) != joinAcceptLen+cfListLen {
+		return ErrInvalidPacketLength
+	}
+	if b[0] != mtypeJoinAccept<<5 {
+		return ErrInvalidFrame
+	}
+	appKey.decryptJoinAccept(b[1:])
+	n := len(b) - 4
+	if [4]byte(b[n:]) != appKey.joinMIC(b[:n]) {
+		return ErrInvalidMic
+	}
+	copy(ja.joinNonceNetID[:], b[1:7])
+	ja.netID = uint32(b[4]) | uint32(b[5])<<8 | uint32(b[6])<<16
+	ja.devAddr = binary.LittleEndian.Uint32(b[7:])
+	ja.dlSettings = b[11]
+	ja.rxDelay = b[12]
+	ja.hasCFList = n > 13
+	ja.cfList = [cfListLen]byte{}
+	if ja.hasCFList {
+		copy(ja.cfList[:], b[13:n])
+	}
+	return nil
+}

@@ -220,3 +220,72 @@ func TestDecodeDataReplay(t *testing.T) {
 		t.Errorf("overflow error = %v, want ErrFCntOverflow", err)
 	}
 }
+
+func TestEncodeJoinRequest(t *testing.T) {
+	k := testKey(t, testAppKey)
+	joinEUI := [8]byte(mustHex("0102030405060708"))
+	devEUI := [8]byte(mustHex("1112131415161718"))
+	var buf [MaxPHYPayload]byte
+	n, err := encodeJoinRequest(buf[:], &joinEUI, &devEUI, 0x0102, k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := mustHex("0008070605040302011817161514131211020172e74b6a"); !bytes.Equal(buf[:n], want) {
+		t.Errorf("encodeJoinRequest() = %x, want %x", buf[:n], want)
+	}
+	if _, err := encodeJoinRequest(buf[:22], &joinEUI, &devEUI, 1, k); err != ErrFrmPayloadTooLarge {
+		t.Errorf("short buffer error = %v", err)
+	}
+	if n := testing.AllocsPerRun(10, func() { encodeJoinRequest(buf[:], &joinEUI, &devEUI, 1, k) }); n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}
+
+func TestDecodeJoinAccept(t *testing.T) {
+	k := testKey(t, testAppKey)
+	var ja joinAccept
+	if err := decodeJoinAccept(mustHex("20a00f434b1fa56c0d5d66955c9449ba08"), k, &ja); err != nil {
+		t.Fatal(err)
+	}
+	if ja.netID != 0x13 || ja.devAddr != 0x26011234 || ja.dlSettings != 3 || ja.rxDelay != 1 || ja.hasCFList {
+		t.Errorf("decodeJoinAccept() = %+v", ja)
+	}
+	if !bytes.Equal(ja.joinNonceNetID[:], mustHex("0c0b0a130000")) {
+		t.Errorf("joinNonceNetID = %x", ja.joinNonceNetID)
+	}
+
+	if err := decodeJoinAccept(mustHex("2058f0021e87df79493490aac27bbba2fb565037b3a59eba77ed1eb941ad577813"), k, &ja); err != nil {
+		t.Fatal(err)
+	}
+	if !ja.hasCFList || !bytes.Equal(ja.cfList[:], mustHex("184f84e85684b85e8488668400000000")) {
+		t.Errorf("cfList = %x", ja.cfList)
+	}
+
+	b := mustHex("20a00f434b1fa56c0d5d66955c9449ba08")
+	if n := testing.AllocsPerRun(10, func() {
+		copy(b, joinAcceptFrame)
+		decodeJoinAccept(b, k, &ja)
+	}); n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}
+
+var joinAcceptFrame = mustHex("20a00f434b1fa56c0d5d66955c9449ba08")
+
+func TestDecodeJoinAcceptErrors(t *testing.T) {
+	k := testKey(t, testAppKey)
+	var ja joinAccept
+	for _, tt := range []struct {
+		name  string
+		frame string
+		err   error
+	}{
+		{"short", "20a00f434b1fa56c0d5d66955c9449ba", ErrInvalidPacketLength},
+		{"mtype", "40a00f434b1fa56c0d5d66955c9449ba08", ErrInvalidFrame},
+		{"bad mic", "20a00f434b1fa56c0d5d66955c9449ba09", ErrInvalidMic},
+	} {
+		if err := decodeJoinAccept(mustHex(tt.frame), k, &ja); err != tt.err {
+			t.Errorf("%s: error = %v, want %v", tt.name, err, tt.err)
+		}
+	}
+}

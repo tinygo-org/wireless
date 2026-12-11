@@ -597,6 +597,7 @@ func TestDutyCycle(t *testing.T) {
 	}
 	// 13 bytes at SF12 take 1155 ms, and the band allows 1%.
 	wait := d.DutyCycleWait()
+	free := r.now.Add(wait)
 	end := r.txOps()[0].at.Add(100 * time.Millisecond)
 	if want := end.Add(99 * 1155072 * time.Microsecond).Sub(r.now); wait != want {
 		t.Errorf("DutyCycleWait() = %v, want %v", wait, want)
@@ -604,9 +605,13 @@ func TestDutyCycle(t *testing.T) {
 	if _, err := d.Send(1, nil); err != ErrDutyCycle {
 		t.Errorf("Send() = %v, want ErrDutyCycle", err)
 	}
-	r.sleep(wait)
+	// A sleep that ends a little early still sends.
+	r.sleep(wait - 500*time.Microsecond)
 	if _, err := d.Send(1, nil); err != nil {
 		t.Errorf("Send() after wait = %v", err)
+	}
+	if tx := r.txOps(); tx[len(tx)-1].at.Before(free) {
+		t.Errorf("sent %v before the duty cycle allows it", free.Sub(tx[len(tx)-1].at))
 	}
 
 	// The DutyCycleReq limit of 1/2^10 is longer.

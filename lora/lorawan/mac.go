@@ -145,12 +145,14 @@ func (d *Device) macCommand(cid byte, p []byte) {
 // the last command gives the data rate, TX power and NbTrans. Nothing changes
 // unless all of it is accepted, TS001-1.0.4 LinkADRReq.
 func (d *Device) linkADR(block []byte) {
-	m := d.Plan.Mask()
+	// A local mask passed to Plan escapes, so it is a field.
+	m := &d.chMask
+	*m = d.Plan.Mask()
 	maskOK := true
 	for i := 0; i < len(block); i += 5 {
 		mask := binary.LittleEndian.Uint16(block[i+2:])
 		cntl := block[i+4] >> 4 & 0x07
-		if !d.Plan.ApplyChMask(&m, cntl, mask) {
+		if !d.Plan.ApplyChMask(m, cntl, mask) {
 			maskOK = false
 		}
 	}
@@ -159,7 +161,7 @@ func (d *Device) linkADR(block []byte) {
 	if dr == 0x0f {
 		dr = d.Session.DataRate
 	}
-	mOK, drOK := d.Plan.CheckMask(&m, dr)
+	mOK, drOK := d.Plan.CheckMask(m, dr)
 	maskOK = maskOK && mOK
 	powerOK := power == 0x0f
 	if !powerOK {
@@ -176,7 +178,7 @@ func (d *Device) linkADR(block []byte) {
 		status |= 0x01
 	}
 	if status == 0x07 {
-		d.Plan.SetMask(&m)
+		d.Plan.SetMask(m)
 		d.Session.DataRate = dr
 		if power != 0x0f {
 			d.Session.TxPower = power

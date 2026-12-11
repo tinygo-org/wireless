@@ -306,3 +306,20 @@ func TestTxParamSetup(t *testing.T) {
 		t.Errorf("EU868 answer = %x", got)
 	}
 }
+
+func TestMACAllocs(t *testing.T) {
+	d, _ := newABPDevice(t, &region.EU868Plan{})
+	cmds := append(linkADRReq(3, 1, 0x0007, 0, 1),
+		cidDutyCycle, 0, cidDevStatus, cidRXTimingSetup, 1,
+		cidRXParamSetup, 0x00, 0xd2, 0xad, 0x84,
+		cidNewChannel, 3, 0x18, 0x4f, 0x84, 0x50,
+		cidLinkCheck, 1, 1)
+	n := testing.AllocsPerRun(10, func() {
+		d.mac.sent()
+		d.mac.downlink()
+		d.handleMAC(cmds)
+	})
+	if n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}

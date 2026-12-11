@@ -1,6 +1,6 @@
 module tinygo.org/x/wireless/examples/wspr
 
-go 1.25.3
+go 1.26.3
 
 replace tinygo.org/x/wireless => ../..
 

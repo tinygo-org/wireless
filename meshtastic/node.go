@@ -12,7 +12,10 @@ import (
 var (
 	ErrTooBig   = errors.New("meshtastic: payload too big")
 	ErrHandlers = errors.New("meshtastic: too many handlers")
+	ErrRandom   = errors.New("meshtastic: PKI needs a random number generator")
 )
+
+var randRead = rand.Read
 
 const (
 	defaultHopLimit = 3
@@ -40,6 +43,14 @@ type Config struct {
 	SyncWord      uint16   // 0 is SyncWordSX126x, use SyncWord for SX127x
 	TxPower       int8     // dBm, 0 or above the region limit is the region limit
 	NoRebroadcast bool     // like the CLIENT_MUTE role
+
+	// PrivateKey is the X25519 key for direct messages. Keep it across restarts,
+	// since other nodes keep the first public key they see. Nil or a licensed
+	// User turns direct messages off.
+	PrivateKey *[KeySize]byte
+	// PKIBlock is the AES for direct messages, nil is a SoftBlock. It may be the
+	// Block of the channel.
+	PKIBlock Block
 }
 
 // Handler gets a packet sent to this node or to everyone on its channel.
@@ -74,6 +85,8 @@ type Node struct {
 	ports     [maxHandlers]PortNum
 	nhandlers int
 	lastInfo  time.Time
+	pki       *pki
+	shared    bool
 
 	rx    [MaxPacketLen]byte
 	tx    [MaxPacketLen]byte
@@ -84,7 +97,7 @@ type Node struct {
 // New returns a node on the radio. Call Configure before use.
 func New(radio lora.Radio, cfg Config) (*Node, error) {
 	var seed [12]byte
-	rand.Read(seed[:])
+	_, randErr := randRead(seed[:])
 	if cfg.NodeNum == 0 {
 		cfg.NodeNum = binary.LittleEndian.Uint32(seed[0:])
 	}
@@ -138,7 +151,50 @@ func New(radio lora.Radio, cfg Config) (*Node, error) {
 		return nil, err
 	}
 	n.freq = freq
+	if cfg.PrivateKey != nil && !cfg.User.IsLicensed {
+		if randErr != nil {
+			// Without a seed the packet IDs and nonces repeat after a restart, and
+			// CCM must never reuse a nonce with the same key.
+			return nil, ErrRandom
+		}
+		b := cfg.PKIBlock
+		if b == nil {
+			b = &SoftBlock{}
+		}
+		n.pki = &pki{}
+		if err := n.pki.init(cfg.PrivateKey, b); err != nil {
+			return nil, err
+		}
+		n.shared = n.ch.block != nil && n.ch.block == b
+		n.cfg.User.PublicKey = n.pki.pub[:]
+	}
 	return n, nil
+}
+
+// restoreKey loads the channel key again when PKI uses the same Block.
+func (n *Node) restoreKey() error {
+	if !n.shared {
+		return nil
+	}
+	return n.ch.block.SetKey(n.ch.key[:n.ch.n])
+}
+
+// PublicKey returns the public key that goes in NodeInfo, or nil without a
+// private key.
+func (n *Node) PublicKey() []byte {
+	if n.pki == nil {
+		return nil
+	}
+	return n.pki.pub[:]
+}
+
+// AddPeer adds the public key of a node for direct messages. The node also
+// learns keys from NodeInfo. A node keeps its first key.
+func (n *Node) AddPeer(num uint32, pub []byte) error {
+	if n.pki == nil {
+		return ErrNoPublicKey
+	}
+	return n.pki.add(num, pub)
 }
 
 // slotTime is the time to detect a transmission, from computeSlotTimeMsec in
@@ -251,6 +307,16 @@ func (n *Node) build(b []byte, to uint32, d *Data, wantAck bool) (int, uint32, e
 		d.Bitfield |= BitWantResponse
 	}
 	p := d.Append(n.data[:0])
+	var e *peer
+	if n.pki != nil && usesPKI(to, d.Port) {
+		// Router::send in the firmware refuses a direct message without a key.
+		if e = n.pki.find(to); e == nil {
+			return 0, 0, ErrNoPublicKey
+		}
+		if len(p)+pkiOverhead > MaxPayloadLen {
+			return 0, 0, ErrTooBig
+		}
+	}
 	if len(p) > MaxPayloadLen {
 		return 0, 0, ErrTooBig
 	}
@@ -264,9 +330,21 @@ func (n *Node) build(b []byte, to uint32, d *Data, wantAck bool) (int, uint32, e
 		Channel:   n.ch.Hash(),
 		RelayNode: byte(n.cfg.NodeNum),
 	}
-	h.Put(b)
 	k := HeaderLen + copy(b[HeaderLen:], p)
-	n.ch.Crypt(h.From, h.ID, b[HeaderLen:k])
+	if e != nil {
+		h.Channel = 0
+		sealed, err := n.pki.seal(e, h.From, h.ID, n.random(), b[HeaderLen:k])
+		if err == nil {
+			err = n.restoreKey()
+		}
+		if err != nil {
+			return 0, 0, err
+		}
+		k = HeaderLen + len(sealed)
+	} else {
+		n.ch.Crypt(h.From, h.ID, b[HeaderLen:k])
+	}
+	h.Put(b)
 	n.markSeen(packetKey{h.From, h.ID})
 	return k, h.ID, nil
 }
@@ -341,9 +419,28 @@ func (n *Node) receive(b []byte) {
 	var d Data
 	ok := false
 	payload := n.rx[:copy(n.rx[:], b[HeaderLen:])]
-	if h.Channel == n.ch.Hash() {
+	if h.Channel == 0 && toUs && n.pki != nil {
+		// Router.cpp perhapsDecode tries PKI first for a direct message.
+		if e := n.pki.find(h.From); e != nil {
+			if p, good := n.pki.open(e, h.From, h.ID, payload); good {
+				ok = d.Decode(p) == nil && d.Port != 0
+				h.PKI = ok
+			}
+			if n.restoreKey() != nil {
+				return
+			}
+		}
+		if !ok {
+			payload = n.rx[:copy(n.rx[:], b[HeaderLen:])]
+		}
+	}
+	if !ok && h.Channel == n.ch.Hash() {
 		n.ch.Crypt(h.From, h.ID, payload)
 		ok = d.Decode(payload) == nil && d.Port != 0
+		if ok && toUs && n.pki != nil && d.Port == PortText {
+			// Router.cpp perhapsDecode in the firmware rejects a legacy direct message.
+			ok = false
+		}
 	}
 	if dup {
 		// Our ack may have been lost, as shouldFilterReceived in ReliableRouter.cpp.
@@ -367,6 +464,12 @@ func (n *Node) receive(b []byte) {
 	}
 	if !ok || !(toUs || h.To == Broadcast) {
 		return
+	}
+	if d.Port == PortNodeInfo && n.pki != nil {
+		if pub := userPublicKey(d.Payload); len(pub) == KeySize && n.pki.add(h.From, pub) == ErrPublicKey {
+			// NodeDB::updateUser in the firmware drops NodeInfo with a new key.
+			return
+		}
 	}
 	if toUs && h.WantAck {
 		n.ack(&h)

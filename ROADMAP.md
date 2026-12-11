@@ -28,6 +28,13 @@ AFSK, FSK4, Morse and WSPR only transmit. Add receive support for radios that ca
 - Store and forward
 - MQTT
 
+## LoRaWAN
+
+- Class B and Class C
+- LoRaWAN 1.1 keys and frame counters
+- More regions, such as AS923, IN865 and KR920
+- SNR margin in DevStatusAns
+
 ## More Protocols
 
 The following protocols are of interest, but still await implementation:

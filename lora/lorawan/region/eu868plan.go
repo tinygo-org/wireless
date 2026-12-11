@@ -3,7 +3,8 @@ package region
 import "tinygo.org/x/drivers/lora"
 
 // Values from RP002-1.0.4 section 2.4 and region_eu_868_defs.h in Semtech LoRa
-// Basics Modem.
+// Basics Modem. The bands and duty cycles are from ETSI EN 300 220 as in
+// duty_cycle_by_band_eu_868.
 var eu868 = dynamicParams{
 	dataRates: []DataRate{
 		{lora.SpreadingFactor12, lora.Bandwidth_125_0, lora.CodingRate4_5},
@@ -26,6 +27,14 @@ var eu868 = dynamicParams{
 	freqFactor:    100,
 	freqMin:       863000000,
 	freqMax:       870000000,
+	bands: []band{
+		{863000000, 865000000, 1000},
+		{865000000, 868000001, 100},
+		{868000001, 868600001, 100},
+		{868700000, 869200001, 1000},
+		{869400000, 869650001, 10},
+		{869700000, 870000001, 100},
+	},
 }
 
 // EU868Plan is the EU 863-870 MHz channel plan. Call Reset before use.

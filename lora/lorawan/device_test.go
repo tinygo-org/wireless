@@ -240,3 +240,41 @@ func TestSetBlocks(t *testing.T) {
 		t.Errorf("SetKey calls = %d %d %d", a.keys, n.keys, s.keys)
 	}
 }
+
+func TestActivateABP(t *testing.T) {
+	d, _ := newTestDevice(t, &region.US915Plan{})
+	if err := d.ActivateABP(0x26011234, testNwkSKey, testAppSKey); err != nil {
+		t.Fatal(err)
+	}
+	s := d.Session
+	if !d.Activated() || s.DevAddr != 0x26011234 || s.NwkSKey != testNwkSKey || s.AppSKey != testAppSKey {
+		t.Errorf("session = %+v", s)
+	}
+	if s.RX2Freq != 923300000 || s.RX2DataRate != 8 || s.DataRate != 1 || s.FCntUp != 0 {
+		t.Errorf("session = %+v", s)
+	}
+	if err := (&Device{}).ActivateABP(1, testNwkSKey, testAppSKey); err != ErrNoRadioAttached {
+		t.Errorf("no radio = %v", err)
+	}
+}
+
+func TestResume(t *testing.T) {
+	d, r := newTestDevice(t, &region.EU868Plan{})
+	r.push(mustHex(testJoinAccept))
+	if err := d.Join(); err != nil {
+		t.Fatal(err)
+	}
+	saved := d.Session
+	saved.FCntUp = 42
+
+	d2, _ := newTestDevice(t, &region.EU868Plan{})
+	if err := d2.Resume(saved); err != nil {
+		t.Fatal(err)
+	}
+	if !d2.Activated() || d2.Session != saved {
+		t.Errorf("session = %+v", d2.Session)
+	}
+	if d2.nwkSKey.joinMIC([]byte{1}) != d.nwkSKey.joinMIC([]byte{1}) {
+		t.Error("NwkSKey not set")
+	}
+}

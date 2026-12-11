@@ -138,6 +138,26 @@ func (d *Device) Join() error {
 	return ErrNoJoinAcceptReceived
 }
 
+// ActivateABP activates the device with a DevAddr and keys from the network,
+// without a join. The frame counters start at 0.
+func (d *Device) ActivateABP(devAddr uint32, nwkSKey, appSKey [16]byte) error {
+	if err := d.check(); err != nil {
+		return err
+	}
+	d.Plan.Reset()
+	s := session{DevAddr: devAddr, NwkSKey: nwkSKey, AppSKey: appSKey, DataRate: d.Plan.DefaultDataRate()}
+	s.RX2Freq, s.RX2DataRate = d.Plan.RX2()
+	return d.setSession(&s)
+}
+
+// Resume activates the device with a saved Session.
+func (d *Device) Resume(s session) error {
+	if err := d.check(); err != nil {
+		return err
+	}
+	return d.setSession(&s)
+}
+
 func (d *Device) joined(ja *joinAccept, devNonce uint16) error {
 	s := session{
 		DevAddr:     ja.devAddr,

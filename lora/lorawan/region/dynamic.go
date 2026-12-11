@@ -16,6 +16,7 @@ type dynamicParams struct {
 	freqFactor    uint32
 	freqMin       uint32
 	freqMax       uint32
+	txParamSetup  bool
 }
 
 type dynamicChannel struct {
@@ -24,14 +25,16 @@ type dynamicChannel struct {
 }
 
 type dynamicPlan struct {
-	p    *dynamicParams
-	ch   [16]dynamicChannel
-	mask ChannelMask
-	r    rng
+	p       *dynamicParams
+	ch      [16]dynamicChannel
+	mask    ChannelMask
+	r       rng
+	maxEIRP int8
 }
 
 func (d *dynamicPlan) init(p *dynamicParams) {
 	d.p = p
+	d.maxEIRP = p.maxEIRP
 	d.ch = [16]dynamicChannel{}
 	d.mask = ChannelMask{}
 	for i, f := range p.defaults {
@@ -62,7 +65,7 @@ func (d *dynamicPlan) TxPower(index uint8) (int8, bool) {
 	if index > d.p.maxPowerIndex {
 		return 0, false
 	}
-	return d.p.maxEIRP - 2*int8(index), true
+	return d.maxEIRP - 2*int8(index), true
 }
 
 func (d *dynamicPlan) Freq(raw uint32) (uint32, bool) {
@@ -216,4 +219,11 @@ func (d *dynamicPlan) DlChannel(index uint8, raw uint32) (freqOK, exists bool) {
 	return freqOK, exists
 }
 
-func (d *dynamicPlan) TxParamSetup(param uint8) bool { return false }
+// TxParamSetup sets the max EIRP. The dwell time does not apply to these regions.
+func (d *dynamicPlan) TxParamSetup(param uint8) bool {
+	if !d.p.txParamSetup {
+		return false
+	}
+	d.maxEIRP = maxEIRPs[param&0x0f]
+	return true
+}

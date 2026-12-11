@@ -139,13 +139,13 @@ func TestJoin(t *testing.T) {
 
 	s := d.Session
 	if !d.Activated() || s.DevAddr != 0x26011234 || s.NetID != 0x13 || s.RX1Delay != 1 || s.RX2DataRate != 3 || s.RX1DROffset != 0 {
-		t.Errorf("session = %+v", s)
+		t.Errorf("Session = %+v", s)
 	}
 	if !bytes.Equal(s.NwkSKey[:], mustHex("8dbb7944923bea3ad05e162dc3625318")) || !bytes.Equal(s.AppSKey[:], mustHex("6d280e50574ea02e8366935677c90dc7")) {
 		t.Errorf("keys = %x %x", s.NwkSKey, s.AppSKey)
 	}
 	if s.RX2Freq != 869525000 || s.DataRate != 3 || d.DevNonce != 0x0103 {
-		t.Errorf("session = %+v, DevNonce %#x", s, d.DevNonce)
+		t.Errorf("Session = %+v, DevNonce %#x", s, d.DevNonce)
 	}
 }
 
@@ -199,7 +199,7 @@ func TestJoinErrors(t *testing.T) {
 		t.Errorf("no radio = %v", err)
 	}
 	d.Radio = newTestRadio()
-	if err := d.Join(); err != ErrUndefinedRegionSettings {
+	if err := d.Join(); err != ErrNoPlan {
 		t.Errorf("no plan = %v", err)
 	}
 	d, r := newTestDevice(t, &region.EU868Plan{})
@@ -248,10 +248,10 @@ func TestActivateABP(t *testing.T) {
 	}
 	s := d.Session
 	if !d.Activated() || s.DevAddr != 0x26011234 || s.NwkSKey != testNwkSKey || s.AppSKey != testAppSKey {
-		t.Errorf("session = %+v", s)
+		t.Errorf("Session = %+v", s)
 	}
 	if s.RX2Freq != 923300000 || s.RX2DataRate != 8 || s.DataRate != 1 || s.FCntUp != 0 {
-		t.Errorf("session = %+v", s)
+		t.Errorf("Session = %+v", s)
 	}
 	if err := (&Device{}).ActivateABP(1, testNwkSKey, testAppSKey); err != ErrNoRadioAttached {
 		t.Errorf("no radio = %v", err)
@@ -272,7 +272,7 @@ func TestResume(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !d2.Activated() || d2.Session != saved {
-		t.Errorf("session = %+v", d2.Session)
+		t.Errorf("Session = %+v", d2.Session)
 	}
 	if d2.nwkSKey.joinMIC([]byte{1}) != d.nwkSKey.joinMIC([]byte{1}) {
 		t.Error("NwkSKey not set")

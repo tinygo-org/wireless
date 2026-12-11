@@ -44,17 +44,8 @@ func (q *macQueue) add(cmd ...byte) {
 	}
 }
 
-// addSticky queues a sticky answer, and replaces an earlier one with the same CID.
+// addSticky queues a sticky answer.
 func (q *macQueue) addSticky(cmd ...byte) {
-	for i := 0; i < q.stickyLen; {
-		n := macAnsLen(q.sticky[i])
-		if q.sticky[i] == cmd[0] {
-			copy(q.sticky[i:], q.sticky[i+n:q.stickyLen])
-			q.stickyLen -= n
-			continue
-		}
-		i += n
-	}
 	if q.stickyLen+len(cmd) <= len(q.sticky) {
 		q.stickyLen += copy(q.sticky[q.stickyLen:], cmd)
 	}

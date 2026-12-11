@@ -67,6 +67,7 @@ type Device struct {
 	joinAttempt              int
 	ackPending               bool
 	mac                      macQueue
+	chMask                   region.ChannelMask
 	txEnd                    time.Time
 
 	linkCheck   LinkCheck

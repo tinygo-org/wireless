@@ -122,6 +122,11 @@ func (d *Device) handleMAC(b []byte) {
 
 func (d *Device) macCommand(cid byte, p []byte) {
 	switch cid {
+	case cidRXParamSetup:
+		d.rxParamSetup(p)
+	case cidRXTimingSetup:
+		d.Session.RX1Delay = p[0] & 0x0f
+		d.mac.addSticky(cidRXTimingSetup)
 	case cidDutyCycle:
 		d.Session.MaxDutyCycle = p[0] & 0x0f
 		d.mac.add(cidDutyCycle)
@@ -189,6 +194,30 @@ func (d *Device) linkADR(block []byte) {
 	for i := 0; i < len(block); i += 5 {
 		d.mac.add(cidLinkADR, status)
 	}
+}
+
+// rxParamSetup changes RX1DROffset and RX2 if all of them are valid,
+// TS001-1.0.4 RXParamSetupReq.
+func (d *Device) rxParamSetup(p []byte) {
+	offset, dr := p[0]>>4&0x07, p[0]&0x0f
+	freq, freqOK := d.Plan.Freq(uint32(p[1]) | uint32(p[2])<<8 | uint32(p[3])<<16)
+	_, drOK := d.Plan.DataRate(dr)
+	var status byte
+	if offset <= d.Plan.MaxRX1DROffset() {
+		status |= 0x04
+	}
+	if drOK {
+		status |= 0x02
+	}
+	if freqOK {
+		status |= 0x01
+	}
+	if status == 0x07 {
+		d.Session.RX1DROffset = offset
+		d.Session.RX2DataRate = dr
+		d.Session.RX2Freq = freq
+	}
+	d.mac.addSticky(cidRXParamSetup, status)
 }
 
 // LinkCheck is the answer to a link check.

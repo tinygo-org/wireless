@@ -213,3 +213,51 @@ func TestDutyCycleAndDevStatus(t *testing.T) {
 		t.Errorf("answer = %x", got)
 	}
 }
+
+func TestRXParamSetup(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	// RX1DROffset 2, RX2 DR3 on 869.525 MHz.
+	d.handleMAC([]byte{cidRXParamSetup, 0x23, 0xd2, 0xad, 0x84})
+	s := d.Session
+	if s.RX1DROffset != 2 || s.RX2DataRate != 3 || s.RX2Freq != 869525000 {
+		t.Errorf("session = %+v", s)
+	}
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidRXParamSetup, 0x07}) {
+		t.Errorf("answer = %x", got)
+	}
+	d.mac.downlink()
+	d.handleMAC([]byte{cidRXParamSetup, 0x61, 0x00, 0x00, 0x00})
+	if got := d.mac.pending(); !bytes.Equal(got, []byte{cidRXParamSetup, 0x02}) {
+		t.Errorf("NACK answer = %x", got)
+	}
+	if d.Session.RX2DataRate != 3 {
+		t.Error("changed after NACK")
+	}
+	d.mac.downlink()
+
+	r.push(nil)
+	r.push(nil)
+	d.Send(1, nil)
+	rx := r.rxOps()
+	if rx[1].freq != 869525000 || rx[1].sf != 9 {
+		t.Errorf("rx2 = %+v", rx[1])
+	}
+}
+
+func TestRXTimingSetup(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	r.push(testDownlink(t, dataFrame{fopts: []byte{cidRXTimingSetup, 0x03}}))
+	d.Send(1, nil)
+	if d.Session.RX1Delay != 3 {
+		t.Errorf("RX1Delay = %d", d.Session.RX1Delay)
+	}
+	r.ops = nil
+	d.Send(1, nil)
+	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidRXTimingSetup}) {
+		t.Errorf("fopts = %x", f.fopts)
+	}
+	end := r.txOps()[0].at.Add(100 * time.Millisecond)
+	if rx := r.rxOps(); rx[0].at != end.Add(3*time.Second-rxMargin) {
+		t.Errorf("rx1 at %v, tx end %v", rx[0].at, end)
+	}
+}

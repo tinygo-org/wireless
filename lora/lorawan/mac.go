@@ -40,17 +40,8 @@ func (q *macQueue) add(cmd ...byte) {
 	}
 }
 
-// addSticky queues a sticky answer, and replaces an earlier one with the same CID.
+// addSticky queues a sticky answer.
 func (q *macQueue) addSticky(cmd ...byte) {
-	for i := 0; i < q.stickyLen; {
-		n := macAnsLen(q.sticky[i])
-		if q.sticky[i] == cmd[0] {
-			copy(q.sticky[i:], q.sticky[i+n:q.stickyLen])
-			q.stickyLen -= n
-			continue
-		}
-		i += n
-	}
 	if q.stickyLen+q.ansLen+len(cmd) <= maxFOpts {
 		q.stickyLen += copy(q.sticky[q.stickyLen:], cmd)
 	}
@@ -68,17 +59,6 @@ func (q *macQueue) sent() { q.ansLen = 0 }
 
 // downlink drops sticky answers once a downlink arrives.
 func (q *macQueue) downlink() { q.stickyLen = 0 }
-
-// macAnsLen returns the length of an uplink command with its CID.
-func macAnsLen(cid byte) int {
-	switch cid {
-	case cidLinkADR, cidRXParamSetup, cidNewChannel, cidDlChannel:
-		return 2
-	case cidDevStatus:
-		return 3
-	}
-	return 1
-}
 
 // macReqLen returns the payload length of a downlink command, or -1 when it
 // is not known.

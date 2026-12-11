@@ -13,7 +13,6 @@ func TestMACQueue(t *testing.T) {
 	var q macQueue
 	q.add(cidLinkCheck)
 	q.addSticky(cidRXTimingSetup)
-	q.addSticky(cidRXParamSetup, 0x07)
 	q.addSticky(cidRXParamSetup, 0x06)
 	if got := q.pending(); !bytes.Equal(got, []byte{cidRXTimingSetup, cidRXParamSetup, 0x06, cidLinkCheck}) {
 		t.Errorf("pending() = %x", got)

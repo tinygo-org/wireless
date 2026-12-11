@@ -34,6 +34,8 @@ type Session struct {
 	RX1DROffset uint8
 	RX2Freq     uint32
 	RX2DataRate uint8
+	// MaxDutyCycle limits the time on air of all channels to 1/2^n.
+	MaxDutyCycle uint8
 }
 
 // Device is a LoRaWAN 1.0.4 Class A end device. It does not allocate after
@@ -54,6 +56,9 @@ type Device struct {
 	// RXTimeout is how long RX2 listens. It covers a whole downlink, since
 	// some radios drop a packet that is still arriving at the timeout.
 	RXTimeout time.Duration
+	// Battery returns the battery level for DevStatusAns: 0 on external
+	// power, 1 to 254 from empty to full, 255 when not known.
+	Battery func() uint8
 
 	Session   Session
 	activated bool

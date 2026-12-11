@@ -1,6 +1,6 @@
 package region
 
-import "crypto/rand"
+import "math/rand/v2"
 
 // DataRate is the LoRa modulation of a LoRaWAN data rate.
 type DataRate struct {
@@ -77,10 +77,10 @@ type Plan interface {
 // rng is a xorshift32 generator for channel selection.
 type rng uint32
 
+// seed does not use crypto/rand, which panics on chips such as rp2040. See
+// src/crypto/rand/rand_baremetal.go and src/runtime/rand_hwrng.go in TinyGo.
 func (r *rng) seed() {
-	var b [4]byte
-	rand.Read(b[:])
-	*r = rng(uint32(b[0]) | uint32(b[1])<<8 | uint32(b[2])<<16 | uint32(b[3])<<24 | 1)
+	*r = rng(rand.Uint32() | 1)
 }
 
 func (r *rng) intn(n int) int {

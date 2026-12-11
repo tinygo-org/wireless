@@ -36,14 +36,14 @@ func TestMACQueue(t *testing.T) {
 func TestMACOnlyUplink(t *testing.T) {
 	d, r := newABPDevice(t, &region.EU868Plan{})
 	d.mac.add(cidLinkCheck)
-	if _, err := d.Send(0, nil); err != nil {
+	if _, err := send(d, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	f := lastUplink(t, r)
 	if f.hasPort || !bytes.Equal(f.fopts, []byte{cidLinkCheck}) {
 		t.Errorf("uplink = %+v", f)
 	}
-	d.Send(1, []byte{1})
+	send(d, 1, []byte{1})
 	if f := lastUplink(t, r); len(f.fopts) != 0 {
 		t.Errorf("answers sent twice: %x", f.fopts)
 	}
@@ -52,14 +52,14 @@ func TestMACOnlyUplink(t *testing.T) {
 func TestMACStickyUntilDownlink(t *testing.T) {
 	d, r := newABPDevice(t, &region.EU868Plan{})
 	d.mac.addSticky(cidRXTimingSetup)
-	d.Send(1, nil)
-	d.Send(1, nil)
+	send(d, 1, nil)
+	send(d, 1, nil)
 	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidRXTimingSetup}) {
 		t.Errorf("fopts = %x", f.fopts)
 	}
 	r.push(testDownlink(t, dataFrame{}))
-	d.Send(1, nil)
-	d.Send(1, nil)
+	send(d, 1, nil)
+	send(d, 1, nil)
 	if f := lastUplink(t, r); len(f.fopts) != 0 {
 		t.Errorf("fopts after downlink = %x", f.fopts)
 	}
@@ -69,10 +69,10 @@ func TestMACPayloadSize(t *testing.T) {
 	d, _ := newABPDevice(t, &region.EU868Plan{})
 	d.Session.DataRate = 0
 	d.mac.add(cidLinkCheck)
-	if _, err := d.Send(1, make([]byte, 51)); err != ErrFrmPayloadTooLarge {
+	if _, err := send(d, 1, make([]byte, 51)); err != ErrFrmPayloadTooLarge {
 		t.Errorf("Send() = %v", err)
 	}
-	if _, err := d.Send(1, make([]byte, 50)); err != nil {
+	if _, err := send(d, 1, make([]byte, 50)); err != nil {
 		t.Errorf("Send() = %v", err)
 	}
 }
@@ -92,7 +92,7 @@ func TestLinkCheck(t *testing.T) {
 	}
 	d.RequestLinkCheck()
 	r.push(testDownlink(t, dataFrame{fopts: []byte{cidLinkCheck, 12, 3}}))
-	d.Send(1, nil)
+	send(d, 1, nil)
 	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidLinkCheck}) {
 		t.Errorf("fopts = %x", f.fopts)
 	}
@@ -109,7 +109,7 @@ func TestDeviceTime(t *testing.T) {
 	binary.LittleEndian.PutUint32(ans[1:], 1400000000)
 	r.push(nil)
 	r.push(testDownlink(t, dataFrame{hasPort: true, port: 0, payload: ans}))
-	d.Send(1, nil)
+	send(d, 1, nil)
 	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidDeviceTime}) {
 		t.Errorf("fopts = %x", f.fopts)
 	}
@@ -169,8 +169,8 @@ func TestLinkADR(t *testing.T) {
 
 	// The answer goes out in the next uplink.
 	r.push(testDownlink(t, dataFrame{fopts: linkADRReq(4, 1, 0x0001, 0, 1)}))
-	d.Send(1, nil)
-	d.Send(1, nil)
+	send(d, 1, nil)
+	send(d, 1, nil)
 	tx := r.txOps()
 	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidLinkADR, 0x07}) || tx[len(tx)-1].sf != 8 {
 		t.Errorf("fopts = %x, sf %d", f.fopts, tx[len(tx)-1].sf)
@@ -236,7 +236,7 @@ func TestRXParamSetup(t *testing.T) {
 
 	r.push(nil)
 	r.push(nil)
-	d.Send(1, nil)
+	send(d, 1, nil)
 	rx := r.rxOps()
 	if rx[1].freq != 869525000 || rx[1].sf != 9 {
 		t.Errorf("rx2 = %+v", rx[1])
@@ -246,12 +246,12 @@ func TestRXParamSetup(t *testing.T) {
 func TestRXTimingSetup(t *testing.T) {
 	d, r := newABPDevice(t, &region.EU868Plan{})
 	r.push(testDownlink(t, dataFrame{fopts: []byte{cidRXTimingSetup, 0x03}}))
-	d.Send(1, nil)
+	send(d, 1, nil)
 	if d.Session.RX1Delay != 3 {
 		t.Errorf("RX1Delay = %d", d.Session.RX1Delay)
 	}
 	r.ops = nil
-	d.Send(1, nil)
+	send(d, 1, nil)
 	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidRXTimingSetup}) {
 		t.Errorf("fopts = %x", f.fopts)
 	}

@@ -16,4 +16,5 @@ var (
 	ErrInvalidPort          = errors.New("invalid FPort")
 	ErrNoChannel            = errors.New("no channel for the data rate")
 	ErrNoAck                = errors.New("no ACK for confirmed uplink")
+	ErrDutyCycle            = errors.New("duty cycle limit, wait before sending")
 )

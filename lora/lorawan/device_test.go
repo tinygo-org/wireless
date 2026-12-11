@@ -543,7 +543,8 @@ func TestDutyCycle(t *testing.T) {
 	if _, err := d.Send(1, nil); err != ErrDutyCycle {
 		t.Errorf("Send() = %v, want ErrDutyCycle", err)
 	}
-	r.sleep(wait)
+	// A sleep that ends a little early still sends.
+	r.sleep(wait - 500*time.Microsecond)
 	if _, err := d.Send(1, nil); err != nil {
 		t.Errorf("Send() after wait = %v", err)
 	}

@@ -103,3 +103,45 @@ func TestCipherKeyUsesGivenBlock(t *testing.T) {
 		t.Errorf("dataMIC() = %x", got)
 	}
 }
+
+var testAppKey = [16]byte(mustHex("2b7e151628aed2a6abf7158809cf4f3c"))
+
+// Join accepts from the Python reference with JoinNonce 0x0a0b0c, NetID 0x13,
+// DevAddr 0x26011234, DLSettings 3 and RxDelay 1.
+func TestDecryptJoinAccept(t *testing.T) {
+	k := testKey(t, testAppKey)
+	for _, tt := range []struct {
+		frame string
+		plain string
+	}{
+		{"20a00f434b1fa56c0d5d66955c9449ba08", "0c0b0a130000341201260301"},
+		{"2058f0021e87df79493490aac27bbba2fb565037b3a59eba77ed1eb941ad577813", "0c0b0a130000341201260301184f84e85684b85e8488668400000000"},
+	} {
+		frame := mustHex(tt.frame)
+		k.decryptJoinAccept(frame[1:])
+		n := len(frame) - 4
+		if !bytes.Equal(frame[1:n], mustHex(tt.plain)) {
+			t.Errorf("decryptJoinAccept() = %x, want %s", frame[1:n], tt.plain)
+		}
+		if got := k.joinMIC(frame[:n]); !bytes.Equal(got[:], frame[n:]) {
+			t.Errorf("joinMIC() = %x, want %x", got, frame[n:])
+		}
+	}
+}
+
+func TestDeriveKey(t *testing.T) {
+	k := testKey(t, testAppKey)
+	jn := mustHex("0c0b0a130000")
+	if got := k.deriveKey(1, jn, 0x0102); !bytes.Equal(got[:], mustHex("8dbb7944923bea3ad05e162dc3625318")) {
+		t.Errorf("NwkSKey = %x", got)
+	}
+	if got := k.deriveKey(2, jn, 0x0102); !bytes.Equal(got[:], mustHex("6d280e50574ea02e8366935677c90dc7")) {
+		t.Errorf("AppSKey = %x", got)
+	}
+	n := testing.AllocsPerRun(10, func() {
+		k.deriveKey(1, jn, 0x0102)
+	})
+	if n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}

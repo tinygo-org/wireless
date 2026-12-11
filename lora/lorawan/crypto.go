@@ -68,3 +68,24 @@ func (k *cipherKey) mic() [4]byte {
 	s := k.mac.sum()
 	return [4]byte(s[:4])
 }
+
+// decryptJoinAccept decrypts a join accept after its MHDR in place. The server
+// encrypts with AES decrypt, so the device uses AES encrypt, TS001-1.0.4
+// section 6.2.5. The length must be a multiple of 16.
+func (k *cipherKey) decryptJoinAccept(data []byte) {
+	for i := 0; i+aes.BlockSize <= len(data); i += aes.BlockSize {
+		copy(k.a[:], data[i:])
+		k.b.Encrypt(&k.s, &k.a)
+		copy(data[i:], k.s[:])
+	}
+}
+
+// deriveKey returns NwkSKey for typ 1 or AppSKey for typ 2 from the JoinNonce
+// and NetID of a join accept, TS001-1.0.4 section 6.2.5.
+func (k *cipherKey) deriveKey(typ uint8, joinNonceNetID []byte, devNonce uint16) [16]byte {
+	k.a = [aes.BlockSize]byte{0: typ}
+	copy(k.a[1:7], joinNonceNetID)
+	binary.LittleEndian.PutUint16(k.a[7:], devNonce)
+	k.b.Encrypt(&k.s, &k.a)
+	return k.s
+}

@@ -2,7 +2,7 @@
 
 This demo code will connect Lorawan network and send sample uplink message
 
-You may change your Lorawan keys (AppEUI, DevEUI, AppKEY) in key-default.go
+You may change your Lorawan keys (JoinEUI, DevEUI, AppKey) in keys-default.go
 
 
 ```

@@ -9,6 +9,9 @@ import (
 
 var (
 	errInvalidCommand = errors.New("Invalid command")
+	errInvalidLength  = errors.New("Invalid length")
+
+	msgPort uint8 = 1
 )
 
 func parse(data []byte) error {

@@ -59,4 +59,6 @@ AT+MSG="hello"
 AT+CMSGHEX="01 02 03"
 ```
 
+AT+ADR=ON lets the network set the data rate. AT+DR=DR3 sets the data rate after a join.
+
 MSG and MSGHEX send unconfirmed uplinks. CMSG and CMSGHEX wait for an ACK. A downlink is shown with its port and payload in hex.

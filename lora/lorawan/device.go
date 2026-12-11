@@ -256,3 +256,108 @@ func (d *Device) rxWindow(start, end time.Time, freq uint32, dr uint8) ([]byte, 
 	n := copy(d.rx[:], b)
 	return d.rx[:n], nil
 }
+
+// Downlink is a frame from the network. Payload points into the Device and is
+// valid until the next call.
+type Downlink struct {
+	Received bool
+	Port     uint8
+	Payload  []byte
+	Ack      bool
+	FPending bool
+}
+
+// Send sends an unconfirmed uplink on port 1 to 223 and listens in RX1 and RX2
+// for a downlink. It repeats the uplink up to NbTrans times until a downlink
+// arrives.
+func (d *Device) Send(port uint8, data []byte) (Downlink, error) {
+	return d.send(port, data, false)
+}
+
+func (d *Device) send(port uint8, data []byte, confirmed bool) (Downlink, error) {
+	if !d.activated {
+		return Downlink{}, ErrNotActivated
+	}
+	if port == 0 || port > 223 {
+		return Downlink{}, ErrInvalidPort
+	}
+	s := &d.Session
+	if s.FCntUp == 0xffffffff {
+		return Downlink{}, ErrFCntOverflow
+	}
+	dr := s.DataRate
+	maxPayload := int(d.Plan.MaxPayload(dr))
+	if maxPayload == 0 {
+		return Downlink{}, ErrInvalidDataRate
+	}
+	if 8+len(data) > maxPayload {
+		return Downlink{}, ErrFrmPayloadTooLarge
+	}
+	f := dataFrame{mtype: mtypeUnconfirmedUp, devAddr: s.DevAddr, fCnt: s.FCntUp, hasPort: true, port: port, payload: data}
+	n, err := encodeData(d.tx[:], &f, &d.nwkSKey, &d.appSKey)
+	if err != nil {
+		return Downlink{}, err
+	}
+	nb := max(int(s.NbTrans), 1)
+	var dl Downlink
+	for range nb {
+		freq, ok := d.Plan.UplinkChannel(dr)
+		if !ok {
+			return Downlink{}, ErrNoChannel
+		}
+		end, err := d.transmit(freq, dr, s.TxPower, d.tx[:n])
+		if err != nil {
+			return Downlink{}, err
+		}
+		s.FCntUp = f.fCnt + 1
+		if dl, err = d.receive(end, freq, dr); err != nil || dl.Received {
+			return dl, err
+		}
+	}
+	return dl, nil
+}
+
+// receive listens in RX1 and RX2 after an uplink. A frame that is not for the
+// device does not stop it from listening in RX2, TS001-1.0.4 section 3.3.
+func (d *Device) receive(end time.Time, freq uint32, dr uint8) (Downlink, error) {
+	s := &d.Session
+	rx1 := end.Add(time.Duration(max(s.RX1Delay, 1)) * time.Second)
+	f1, dr1 := d.Plan.RX1(freq, dr, s.RX1DROffset)
+	b, err := d.rxWindow(rx1, rx1.Add(rx2Delay), f1, dr1)
+	if err != nil {
+		return Downlink{}, err
+	}
+	if b != nil {
+		if dl, err := d.downlink(b); err == nil {
+			return dl, nil
+		}
+	}
+	b, err = d.rxWindow(rx1.Add(rx2Delay), time.Time{}, s.RX2Freq, s.RX2DataRate)
+	if err != nil {
+		return Downlink{}, err
+	}
+	if b != nil {
+		if dl, err := d.downlink(b); err == nil {
+			return dl, nil
+		}
+	}
+	return Downlink{}, nil
+}
+
+// downlink decodes a downlink frame for this device.
+func (d *Device) downlink(b []byte) (Downlink, error) {
+	var f dataFrame
+	if err := decodeData(b, &f, &d.nwkSKey, &d.appSKey, d.Session.FCntDown); err != nil {
+		return Downlink{}, err
+	}
+	if f.dir() != dirDown || f.devAddr != d.Session.DevAddr {
+		return Downlink{}, ErrInvalidFrame
+	}
+	d.Session.FCntDown = f.fCnt + 1
+	dl := Downlink{Received: true, Ack: f.fctrl&fctrlACK != 0, FPending: f.fctrl&fctrlFPending != 0}
+	if f.hasPort && f.port > 0 {
+		dl.Port = f.port
+		dl.Payload = f.payload
+	}
+	return dl, nil
+}

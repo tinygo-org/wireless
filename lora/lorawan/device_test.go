@@ -278,3 +278,179 @@ func TestResume(t *testing.T) {
 		t.Error("NwkSKey not set")
 	}
 }
+
+const testDevAddr = 0x26011234
+
+func newABPDevice(t testing.TB, plan region.Plan) (*Device, *testRadio) {
+	d, r := newTestDevice(t, plan)
+	if err := d.ActivateABP(testDevAddr, testNwkSKey, testAppSKey); err != nil {
+		t.Fatal(err)
+	}
+	return d, r
+}
+
+// testDownlink encodes a downlink as the network server would.
+func testDownlink(t testing.TB, f dataFrame) []byte {
+	nwk, app := testKeys(t)
+	if f.mtype == 0 {
+		f.mtype = mtypeUnconfirmedDown
+	}
+	if f.devAddr == 0 {
+		f.devAddr = testDevAddr
+	}
+	var buf [MaxPHYPayload]byte
+	n, err := encodeData(buf[:], &f, nwk, app)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return append([]byte{}, buf[:n]...)
+}
+
+func TestSend(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	dl, err := d.Send(2, []byte("hi"))
+	if err != nil || dl.Received {
+		t.Fatalf("Send() = %+v, %v", dl, err)
+	}
+	tx := r.txOps()
+	if len(tx) != 1 {
+		t.Fatalf("tx = %d", len(tx))
+	}
+	nwk, app := testKeys(t)
+	var f dataFrame
+	if err := decodeData(tx[0].pkt, &f, nwk, app, 0); err != nil {
+		t.Fatal(err)
+	}
+	if f.mtype != mtypeUnconfirmedUp || f.devAddr != testDevAddr || f.port != 2 || string(f.payload) != "hi" || f.fCnt != 0 {
+		t.Errorf("uplink = %+v", f)
+	}
+	if tx[0].sf != lora.SpreadingFactor9 || tx[0].bw != lora.Bandwidth_125_0 {
+		t.Errorf("tx = %+v", tx[0])
+	}
+	rx := r.rxOps()
+	end := tx[0].at.Add(100 * time.Millisecond)
+	if len(rx) != 2 || rx[0].at != end.Add(time.Second-rxMargin) || rx[0].freq != tx[0].freq || rx[0].sf != lora.SpreadingFactor9 {
+		t.Errorf("rx1 = %+v", rx)
+	}
+	if rx[1].at != end.Add(2*time.Second-rxMargin) || rx[1].freq != 869525000 || rx[1].sf != lora.SpreadingFactor12 {
+		t.Errorf("rx2 = %+v", rx[1])
+	}
+	if d.Session.FCntUp != 1 {
+		t.Errorf("FCntUp = %d", d.Session.FCntUp)
+	}
+}
+
+func TestSendDownlink(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.Session.RX1Delay = 2
+	d.Session.RX1DROffset = 2
+	r.push(testDownlink(t, dataFrame{fctrl: fctrlFPending, fCnt: 5, hasPort: true, port: 9, payload: []byte("down")}))
+	dl, err := d.Send(1, []byte{1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !dl.Received || dl.Port != 9 || string(dl.Payload) != "down" || !dl.FPending || dl.Ack {
+		t.Errorf("downlink = %+v", dl)
+	}
+	rx := r.rxOps()
+	end := r.txOps()[0].at.Add(100 * time.Millisecond)
+	if len(rx) != 1 || rx[0].at != end.Add(2*time.Second-rxMargin) || rx[0].sf != lora.SpreadingFactor11 {
+		t.Errorf("rx = %+v", rx)
+	}
+	if d.Session.FCntDown != 6 {
+		t.Errorf("FCntDown = %d", d.Session.FCntDown)
+	}
+
+	// A replay is ignored, and a frame for another device does not stop RX2.
+	r.push(testDownlink(t, dataFrame{fCnt: 5, hasPort: true, port: 9}))
+	r.push(testDownlink(t, dataFrame{devAddr: 1, fCnt: 6}))
+	if dl, err := d.Send(1, nil); err != nil || dl.Received {
+		t.Errorf("Send() = %+v, %v", dl, err)
+	}
+	r.push(nil)
+	r.push(testDownlink(t, dataFrame{fCnt: 0x10002}))
+	if dl, err := d.Send(1, nil); err != nil || !dl.Received || dl.Port != 0 || dl.Payload != nil {
+		t.Errorf("RX2 Send() = %+v, %v", dl, err)
+	}
+	if d.Session.FCntDown != 0x10003 {
+		t.Errorf("FCntDown = %#x", d.Session.FCntDown)
+	}
+}
+
+func TestSendNbTrans(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.Session.NbTrans = 3
+	if _, err := d.Send(1, nil); err != nil {
+		t.Fatal(err)
+	}
+	tx := r.txOps()
+	if len(tx) != 3 || !bytes.Equal(tx[0].pkt, tx[2].pkt) || d.Session.FCntUp != 1 {
+		t.Errorf("tx = %d, FCntUp %d", len(tx), d.Session.FCntUp)
+	}
+	r.ops = nil
+	r.push(nil)
+	r.push(nil)
+	r.push(testDownlink(t, dataFrame{}))
+	if dl, _ := d.Send(1, nil); !dl.Received || len(r.txOps()) != 2 {
+		t.Errorf("downlink = %+v, tx = %d", dl, len(r.txOps()))
+	}
+}
+
+func TestSendErrors(t *testing.T) {
+	d, r := newTestDevice(t, &region.EU868Plan{})
+	if _, err := d.Send(1, nil); err != ErrNotActivated {
+		t.Errorf("not activated = %v", err)
+	}
+	d.ActivateABP(testDevAddr, testNwkSKey, testAppSKey)
+	for _, port := range []uint8{0, 224} {
+		if _, err := d.Send(port, nil); err != ErrInvalidPort {
+			t.Errorf("port %d = %v", port, err)
+		}
+	}
+	d.Session.DataRate = 0
+	if _, err := d.Send(1, make([]byte, 52)); err != ErrFrmPayloadTooLarge {
+		t.Errorf("large = %v", err)
+	}
+	if _, err := d.Send(1, make([]byte, 51)); err != nil {
+		t.Errorf("max size = %v", err)
+	}
+	d.Session.DataRate = 6
+	if _, err := d.Send(1, nil); err != ErrNoChannel {
+		t.Errorf("no channel = %v", err)
+	}
+	d.Session.DataRate = 7
+	if _, err := d.Send(1, nil); err != ErrInvalidDataRate {
+		t.Errorf("bad data rate = %v", err)
+	}
+	d.Session.DataRate = 0
+	r.txErr = errors.New("tx")
+	if _, err := d.Send(1, nil); err != r.txErr {
+		t.Errorf("tx error = %v", err)
+	}
+	r.txErr = nil
+	d.Session.FCntUp = 0xffffffff
+	if _, err := d.Send(1, nil); err != ErrFCntOverflow {
+		t.Errorf("overflow = %v", err)
+	}
+}
+
+func TestSendAllocs(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	r.record = false
+	for i := range 20 {
+		r.push(testDownlink(t, dataFrame{fCnt: uint32(i), hasPort: true, port: 3, payload: []byte("data")}))
+	}
+	data := []byte("hello")
+	n := testing.AllocsPerRun(10, func() {
+		if dl, err := d.Send(1, data); err != nil || !dl.Received {
+			t.Fatalf("Send() = %+v, %v", dl, err)
+		}
+	})
+	if n != 0 {
+		t.Errorf("allocs with downlink = %v, want 0", n)
+	}
+	n = testing.AllocsPerRun(10, func() { d.Send(1, data) })
+	if n != 0 {
+		t.Errorf("allocs = %v, want 0", n)
+	}
+}

@@ -9,6 +9,8 @@ const (
 	RoutingNoChannel  = 6
 	RoutingTooLarge   = 7
 	RoutingNoResponse = 8
+	RoutingPKIFailed  = 34
+	RoutingPKIUnknown = 35 // PKI_UNKNOWN_PUBKEY, the receiver has no key for the sender
 )
 
 // Routing is the error_reason form of message Routing in mesh.proto. An ack is

@@ -20,6 +20,7 @@ var (
 	ErrInvalidNwkSKeyLength    = errors.New("invalid NwkSKey length")
 	ErrInvalidAppSKeyLength    = errors.New("invalid AppSKey length")
 	ErrUndefinedRegionSettings = errors.New("undefined Regionnal Settings ")
+	ErrInvalidDataRate         = errors.New("invalid data rate")
 )
 
 const (

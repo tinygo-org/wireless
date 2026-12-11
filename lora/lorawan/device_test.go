@@ -1,0 +1,242 @@
+package lorawan
+
+import (
+	"bytes"
+	"errors"
+	"testing"
+	"time"
+
+	"tinygo.org/x/drivers/lora"
+	"tinygo.org/x/wireless/lora/lorawan/region"
+)
+
+type radioOp struct {
+	tx      bool
+	at      time.Time
+	freq    uint32
+	sf, bw  uint8
+	iq      uint8
+	crc     bool
+	power   int8
+	timeout uint32
+	pkt     []byte
+}
+
+// testRadio records what the device does and replays scripted packets. Its
+// clock moves forward on sleep, Tx and an Rx timeout.
+type testRadio struct {
+	cur    radioOp
+	now    time.Time
+	record bool
+	ops    []radioOp
+	rx     [][]byte
+	txErr  error
+}
+
+func newTestRadio() *testRadio {
+	return &testRadio{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC), record: true}
+}
+
+func (r *testRadio) Reset()                      {}
+func (r *testRadio) SetFrequency(f uint32)       { r.cur.freq = f }
+func (r *testRadio) SetIqMode(m uint8)           { r.cur.iq = m }
+func (r *testRadio) SetCodingRate(cr uint8)      {}
+func (r *testRadio) SetBandwidth(bw uint8)       { r.cur.bw = bw }
+func (r *testRadio) SetCrc(on bool)              { r.cur.crc = on }
+func (r *testRadio) SetSpreadingFactor(sf uint8) { r.cur.sf = sf }
+func (r *testRadio) SetPreambleLength(n uint16)  {}
+func (r *testRadio) SetTxPower(p int8)           { r.cur.power = p }
+func (r *testRadio) SetSyncWord(w uint16)        {}
+func (r *testRadio) SetPublicNetwork(on bool)    {}
+func (r *testRadio) SetHeaderType(h uint8)       {}
+func (r *testRadio) LoraConfig(c lora.Config)    {}
+func (r *testRadio) sleep(d time.Duration)       { r.now = r.now.Add(d) }
+func (r *testRadio) clock() time.Time            { return r.now }
+func (r *testRadio) push(b []byte)               { r.rx = append(r.rx, b) }
+func (r *testRadio) txOps() (ops []radioOp)      { return r.filter(true) }
+func (r *testRadio) rxOps() (ops []radioOp)      { return r.filter(false) }
+func (r *testRadio) last() radioOp               { return r.ops[len(r.ops)-1] }
+func (r *testRadio) filter(tx bool) (ops []radioOp) {
+	for _, op := range r.ops {
+		if op.tx == tx {
+			ops = append(ops, op)
+		}
+	}
+	return ops
+}
+
+func (r *testRadio) Tx(pkt []uint8, timeoutMs uint32) error {
+	if r.txErr != nil {
+		return r.txErr
+	}
+	if r.record {
+		op := r.cur
+		op.tx, op.at, op.pkt = true, r.now, append([]byte{}, pkt...)
+		r.ops = append(r.ops, op)
+	}
+	r.now = r.now.Add(100 * time.Millisecond)
+	return nil
+}
+
+func (r *testRadio) Rx(timeoutMs uint32) ([]uint8, error) {
+	if r.record {
+		op := r.cur
+		op.at, op.timeout = r.now, timeoutMs
+		r.ops = append(r.ops, op)
+	}
+	var b []byte
+	if len(r.rx) > 0 {
+		b, r.rx = r.rx[0], r.rx[1:]
+	}
+	if b == nil {
+		r.now = r.now.Add(time.Duration(timeoutMs) * time.Millisecond)
+	}
+	return b, nil
+}
+
+var (
+	testDevEUI  = [8]byte(mustHex("1112131415161718"))
+	testJoinEUI = [8]byte(mustHex("0102030405060708"))
+)
+
+func newTestDevice(t testing.TB, plan region.Plan) (*Device, *testRadio) {
+	r := newTestRadio()
+	d := &Device{Radio: r, Plan: plan, DevEUI: testDevEUI, JoinEUI: testJoinEUI, AppKey: testAppKey, DevNonce: 0x0102}
+	d.now, d.sleep = r.clock, r.sleep
+	return d, r
+}
+
+// Join accepts from the Python reference for DevNonce 0x0102.
+const (
+	testJoinAccept       = "20a00f434b1fa56c0d5d66955c9449ba08"
+	testJoinAcceptCFList = "2058f0021e87df79493490aac27bbba2fb565037b3a59eba77ed1eb941ad577813"
+)
+
+func TestJoin(t *testing.T) {
+	d, r := newTestDevice(t, &region.EU868Plan{})
+	r.push(mustHex(testJoinAccept))
+	if err := d.Join(); err != nil {
+		t.Fatal(err)
+	}
+	tx := r.txOps()
+	if len(tx) != 1 || !bytes.Equal(tx[0].pkt, mustHex("0008070605040302011817161514131211020172e74b6a")) {
+		t.Fatalf("join request = %x", tx[0].pkt)
+	}
+	if tx[0].iq != lora.IQStandard || !tx[0].crc || tx[0].sf != lora.SpreadingFactor7 || tx[0].power != 16 {
+		t.Errorf("tx = %+v", tx[0])
+	}
+	rx := r.rxOps()
+	if len(rx) != 1 {
+		t.Fatalf("rx windows = %d, want 1", len(rx))
+	}
+	end := tx[0].at.Add(100 * time.Millisecond)
+	if rx[0].at != end.Add(5*time.Second-rxMargin) || rx[0].freq != tx[0].freq || rx[0].iq != lora.IQInverted || rx[0].crc {
+		t.Errorf("rx1 = %+v, tx ended %v", rx[0], end)
+	}
+	if rx[0].timeout != 950 {
+		t.Errorf("rx1 timeout = %d, want 950", rx[0].timeout)
+	}
+
+	s := d.Session
+	if !d.Activated() || s.DevAddr != 0x26011234 || s.NetID != 0x13 || s.RX1Delay != 1 || s.RX2DataRate != 3 || s.RX1DROffset != 0 {
+		t.Errorf("session = %+v", s)
+	}
+	if !bytes.Equal(s.NwkSKey[:], mustHex("8dbb7944923bea3ad05e162dc3625318")) || !bytes.Equal(s.AppSKey[:], mustHex("6d280e50574ea02e8366935677c90dc7")) {
+		t.Errorf("keys = %x %x", s.NwkSKey, s.AppSKey)
+	}
+	if s.RX2Freq != 869525000 || s.DataRate != 3 || d.DevNonce != 0x0103 {
+		t.Errorf("session = %+v, DevNonce %#x", s, d.DevNonce)
+	}
+}
+
+func TestJoinRX2CFList(t *testing.T) {
+	plan := &region.EU868Plan{}
+	d, r := newTestDevice(t, plan)
+	r.push(nil)
+	bad := mustHex(testJoinAccept)
+	bad[16] ^= 1
+	r.rx[0] = bad
+	r.push(mustHex(testJoinAcceptCFList))
+	if err := d.Join(); err != nil {
+		t.Fatal(err)
+	}
+	rx := r.rxOps()
+	if len(rx) != 2 {
+		t.Fatalf("rx windows = %d, want 2", len(rx))
+	}
+	end := r.txOps()[0].at.Add(100 * time.Millisecond)
+	if rx[1].at != end.Add(6*time.Second-rxMargin) || rx[1].freq != 869525000 || rx[1].sf != lora.SpreadingFactor12 || rx[1].timeout != 3000 {
+		t.Errorf("rx2 = %+v", rx[1])
+	}
+	if m := plan.Mask(); m[0] != 0x7f {
+		t.Errorf("mask = %x, want 7f", m[0])
+	}
+}
+
+func TestJoinNoAccept(t *testing.T) {
+	d, r := newTestDevice(t, &region.US915Plan{SubBand: 2})
+	if err := d.Join(); err != ErrNoJoinAcceptReceived {
+		t.Errorf("Join() = %v", err)
+	}
+	if err := d.Join(); err != ErrNoJoinAcceptReceived {
+		t.Errorf("Join() = %v", err)
+	}
+	tx := r.txOps()
+	if len(tx) != 2 || tx[0].bw != lora.Bandwidth_125_0 || tx[1].freq != 904600000 || tx[1].bw != lora.Bandwidth_500_0 {
+		t.Errorf("tx = %+v", tx)
+	}
+	if rx := r.rxOps(); len(rx) != 4 || rx[2].freq != 923900000 || rx[3].freq != 923300000 || rx[3].sf != lora.SpreadingFactor12 {
+		t.Errorf("rx = %+v", rx)
+	}
+	if d.DevNonce != 0x0104 || d.Activated() {
+		t.Errorf("DevNonce = %#x, activated %v", d.DevNonce, d.Activated())
+	}
+}
+
+func TestJoinErrors(t *testing.T) {
+	d := &Device{}
+	if err := d.Join(); err != ErrNoRadioAttached {
+		t.Errorf("no radio = %v", err)
+	}
+	d.Radio = newTestRadio()
+	if err := d.Join(); err != ErrUndefinedRegionSettings {
+		t.Errorf("no plan = %v", err)
+	}
+	d, r := newTestDevice(t, &region.EU868Plan{})
+	r.txErr = errors.New("tx")
+	if err := d.Join(); err != r.txErr {
+		t.Errorf("tx error = %v", err)
+	}
+}
+
+func TestMaxTxPower(t *testing.T) {
+	d, r := newTestDevice(t, &region.US915Plan{})
+	d.MaxTxPower = 20
+	d.Join()
+	if p := r.txOps()[0].power; p != 20 {
+		t.Errorf("power = %d, want 20", p)
+	}
+}
+
+type keyBlock struct {
+	SoftBlock
+	keys int
+}
+
+func (k *keyBlock) SetKey(key []byte) error {
+	k.keys++
+	return k.SoftBlock.SetKey(key)
+}
+
+func TestSetBlocks(t *testing.T) {
+	d, r := newTestDevice(t, &region.EU868Plan{})
+	var a, n, s keyBlock
+	d.SetBlocks(&a, &n, &s)
+	r.push(mustHex(testJoinAccept))
+	if err := d.Join(); err != nil {
+		t.Fatal(err)
+	}
+	if a.keys != 1 || n.keys != 1 || s.keys != 1 {
+		t.Errorf("SetKey calls = %d %d %d", a.keys, n.keys, s.keys)
+	}
+}

@@ -1,0 +1,238 @@
+package lorawan
+
+import (
+	"time"
+
+	"tinygo.org/x/drivers/lora"
+	"tinygo.org/x/wireless/lora/lorawan/region"
+)
+
+// Class A timing, TS001-1.0.4 section 3.3, with the region defaults of Semtech
+// LoRa Basics Modem.
+const (
+	joinAcceptDelay1 = 5 * time.Second
+	receiveDelay1    = 1 * time.Second
+	rx2Delay         = 1 * time.Second
+	rxMargin         = 50 * time.Millisecond
+	txTimeoutMs      = 5000
+	preambleLength   = 8
+)
+
+// session is the state of a joined or activated device. Save it to resume
+// after a reset without a new join.
+type session struct {
+	DevAddr     uint32
+	NetID       uint32
+	NwkSKey     [16]byte
+	AppSKey     [16]byte
+	FCntUp      uint32
+	FCntDown    uint32 // the next downlink frame counter to accept
+	DataRate    uint8
+	TxPower     uint8 // TXPower index of the region
+	NbTrans     uint8
+	RX1Delay    uint8 // seconds, 0 is 1
+	RX1DROffset uint8
+	RX2Freq     uint32
+	RX2DataRate uint8
+}
+
+// Device is a LoRaWAN 1.0.4 Class A end device. It does not allocate after
+// a join or activation, except in the Block when a key changes.
+type Device struct {
+	Radio lora.Radio
+	Plan  region.Plan
+
+	DevEUI  [8]byte
+	JoinEUI [8]byte
+	AppKey  [16]byte
+	// DevNonce is the next join DevNonce. Save it, since the network
+	// rejects a DevNonce it has seen, TS001-1.0.4 section 6.2.4.
+	DevNonce uint16
+
+	// MaxTxPower limits the TX power in dBm. 0 is no limit.
+	MaxTxPower int8
+	// RXTimeout is how long RX2 listens. It covers a whole downlink, since
+	// some radios drop a packet that is still arriving at the timeout.
+	RXTimeout time.Duration
+
+	Session   session
+	activated bool
+
+	appKey, nwkSKey, appSKey cipherKey
+	joinAttempt              int
+
+	tx [MaxPHYPayload]byte
+	rx [MaxPHYPayload]byte
+
+	now   func() time.Time
+	sleep func(time.Duration)
+}
+
+// SetBlocks sets the AES blocks for the AppKey, NwkSKey and AppSKey, such as a
+// hardware AES. Without it the device uses SoftBlock.
+func (d *Device) SetBlocks(appKey, nwkSKey, appSKey Block) {
+	d.appKey.b = appKey
+	d.nwkSKey.b = nwkSKey
+	d.appSKey.b = appSKey
+}
+
+// Activated reports if the device has joined or has a session.
+func (d *Device) Activated() bool { return d.activated }
+
+func (d *Device) check() error {
+	if d.Radio == nil {
+		return ErrNoRadioAttached
+	}
+	if d.Plan == nil {
+		return ErrUndefinedRegionSettings
+	}
+	if d.now == nil {
+		d.now = time.Now
+		d.sleep = time.Sleep
+	}
+	return nil
+}
+
+// Join sends one join request with OTAA and waits for the join accept. Call it
+// again to retry on the next channel.
+func (d *Device) Join() error {
+	if err := d.check(); err != nil {
+		return err
+	}
+	if d.joinAttempt == 0 {
+		d.Plan.Reset()
+	}
+	if err := d.appKey.set(&d.AppKey); err != nil {
+		return err
+	}
+	devNonce := d.DevNonce
+	n, err := encodeJoinRequest(d.tx[:], &d.JoinEUI, &d.DevEUI, devNonce, &d.appKey)
+	if err != nil {
+		return err
+	}
+	freq, dr := d.Plan.JoinChannel(d.joinAttempt)
+	d.joinAttempt++
+	d.DevNonce++
+	end, err := d.transmit(freq, dr, 0, d.tx[:n])
+	if err != nil {
+		return err
+	}
+
+	var ja joinAccept
+	f1, dr1 := d.Plan.RX1(freq, dr, 0)
+	f2, dr2 := d.Plan.RX2()
+	rx1 := end.Add(joinAcceptDelay1)
+	if b, err := d.rxWindow(rx1, rx1.Add(rx2Delay), f1, dr1); err != nil {
+		return err
+	} else if b != nil && decodeJoinAccept(b, &d.appKey, &ja) == nil {
+		return d.joined(&ja, devNonce)
+	}
+	if b, err := d.rxWindow(rx1.Add(rx2Delay), time.Time{}, f2, dr2); err != nil {
+		return err
+	} else if b != nil {
+		if err := decodeJoinAccept(b, &d.appKey, &ja); err != nil {
+			return err
+		}
+		return d.joined(&ja, devNonce)
+	}
+	return ErrNoJoinAcceptReceived
+}
+
+func (d *Device) joined(ja *joinAccept, devNonce uint16) error {
+	s := session{
+		DevAddr:     ja.devAddr,
+		NetID:       ja.netID,
+		NwkSKey:     d.appKey.deriveKey(1, ja.joinNonceNetID[:], devNonce),
+		AppSKey:     d.appKey.deriveKey(2, ja.joinNonceNetID[:], devNonce),
+		DataRate:    d.Plan.DefaultDataRate(),
+		RX1Delay:    ja.rxDelay & 0x0f,
+		RX1DROffset: ja.dlSettings >> 4 & 0x07,
+		RX2DataRate: ja.dlSettings & 0x0f,
+	}
+	s.RX2Freq, _ = d.Plan.RX2()
+	if err := d.setSession(&s); err != nil {
+		return err
+	}
+	if ja.hasCFList {
+		d.Plan.ApplyCFList(&ja.cfList)
+	}
+	d.joinAttempt = 0
+	return nil
+}
+
+func (d *Device) setSession(s *session) error {
+	if err := d.nwkSKey.set(&s.NwkSKey); err != nil {
+		return err
+	}
+	if err := d.appSKey.set(&s.AppSKey); err != nil {
+		return err
+	}
+	d.Plan.Reset()
+	d.Session = *s
+	d.activated = true
+	return nil
+}
+
+func (d *Device) setModulation(freq uint32, dr uint8) error {
+	m, ok := d.Plan.DataRate(dr)
+	if !ok {
+		return ErrInvalidDataRate
+	}
+	d.Radio.SetFrequency(freq)
+	d.Radio.SetBandwidth(m.Bandwidth)
+	d.Radio.SetSpreadingFactor(m.SpreadingFactor)
+	d.Radio.SetCodingRate(m.CodingRate)
+	d.Radio.SetPreambleLength(preambleLength)
+	d.Radio.SetHeaderType(lora.HeaderExplicit)
+	return nil
+}
+
+// transmit sends b and returns the time the transmission ended.
+func (d *Device) transmit(freq uint32, dr, power uint8, b []byte) (time.Time, error) {
+	if err := d.setModulation(freq, dr); err != nil {
+		return time.Time{}, err
+	}
+	dBm, ok := d.Plan.TxPower(power)
+	if !ok {
+		dBm, _ = d.Plan.TxPower(0)
+	}
+	if d.MaxTxPower != 0 && dBm > d.MaxTxPower {
+		dBm = d.MaxTxPower
+	}
+	d.Radio.SetTxPower(dBm)
+	d.Radio.SetIqMode(lora.IQStandard)
+	d.Radio.SetCrc(true)
+	if err := d.Radio.Tx(b, txTimeoutMs); err != nil {
+		return time.Time{}, err
+	}
+	return d.now(), nil
+}
+
+// rxWindow listens from start until end, or for RXTimeout when end is zero.
+// It returns a copy of the packet in d.rx, or nil.
+func (d *Device) rxWindow(start, end time.Time, freq uint32, dr uint8) ([]byte, error) {
+	if err := d.setModulation(freq, dr); err != nil {
+		return nil, err
+	}
+	d.Radio.SetIqMode(lora.IQInverted)
+	d.Radio.SetCrc(false)
+	if w := start.Add(-rxMargin).Sub(d.now()); w > 0 {
+		d.sleep(w)
+	}
+	timeout := d.RXTimeout
+	if timeout == 0 {
+		timeout = 3 * time.Second
+	}
+	if !end.IsZero() {
+		timeout = end.Add(-2 * rxMargin).Sub(d.now())
+	}
+	if timeout < rxMargin {
+		timeout = rxMargin
+	}
+	b, err := d.Radio.Rx(uint32(timeout / time.Millisecond))
+	if err != nil || len(b) == 0 {
+		return nil, err
+	}
+	n := copy(d.rx[:], b)
+	return d.rx[:n], nil
+}

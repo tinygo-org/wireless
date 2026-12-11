@@ -2,7 +2,9 @@ package lorawan
 
 import (
 	"bytes"
+	"encoding/binary"
 	"testing"
+	"time"
 
 	"tinygo.org/x/wireless/lora/lorawan/region"
 )
@@ -113,11 +115,18 @@ func TestMACNewSession(t *testing.T) {
 	d, _ := newABPDevice(t, &region.EU868Plan{})
 	d.mac.addSticky(cidRXTimingSetup)
 	d.mac.add(cidDevStatus, 255, 0)
+	d.linkCheckOK, d.gpsTimeOK = true, true
 	if err := d.ActivateABP(testDevAddr, testNwkSKey, testAppSKey); err != nil {
 		t.Fatal(err)
 	}
 	if got := d.mac.pending(); len(got) != 0 {
 		t.Errorf("pending() = %x", got)
+	}
+	if _, ok := d.LinkCheck(); ok {
+		t.Error("LinkCheck() of the old session")
+	}
+	if _, ok := d.NetworkTime(); ok {
+		t.Error("NetworkTime() of the old session")
 	}
 }
 
@@ -127,4 +136,43 @@ func TestHandleMACUnknown(t *testing.T) {
 	d.handleMAC([]byte{0x80, cidDevStatus})
 	d.handleMAC([]byte{cidLinkADR, 1, 2})
 	d.handleMAC(nil)
+}
+
+func TestLinkCheck(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	if _, ok := d.LinkCheck(); ok {
+		t.Error("LinkCheck() ok before a request")
+	}
+	d.RequestLinkCheck()
+	r.push(testDownlink(t, dataFrame{fopts: []byte{cidLinkCheck, 12, 3}}))
+	d.Send(1, nil)
+	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidLinkCheck}) {
+		t.Errorf("fopts = %x", f.fopts)
+	}
+	if lc, ok := d.LinkCheck(); !ok || lc.Margin != 12 || lc.Gateways != 3 {
+		t.Errorf("LinkCheck() = %+v, %v", lc, ok)
+	}
+}
+
+func TestDeviceTime(t *testing.T) {
+	d, r := newABPDevice(t, &region.EU868Plan{})
+	d.RequestDeviceTime()
+	// GPS 1400000000.5 s is 2024-05-17 16:53:02.5 UTC.
+	ans := []byte{cidDeviceTime, 0, 0, 0, 0, 128}
+	binary.LittleEndian.PutUint32(ans[1:], 1400000000)
+	r.push(nil)
+	r.push(testDownlink(t, dataFrame{hasPort: true, port: 0, payload: ans}))
+	d.Send(1, nil)
+	if f := lastUplink(t, r); !bytes.Equal(f.fopts, []byte{cidDeviceTime}) {
+		t.Errorf("fopts = %x", f.fopts)
+	}
+	now, ok := d.NetworkTime()
+	if !ok {
+		t.Fatal("NetworkTime() not ok")
+	}
+	end := r.txOps()[0].at.Add(100 * time.Millisecond)
+	want := time.Date(2024, 5, 17, 16, 53, 2, 500000000, time.UTC).Add(r.now.Sub(end))
+	if !now.Equal(want) {
+		t.Errorf("NetworkTime() = %v, want %v", now, want)
+	}
 }

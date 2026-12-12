@@ -50,8 +50,10 @@ func main() {
 
 	node.Handle(meshtastic.PortText, func(h *meshtastic.Header, d *meshtastic.Data) {
 		println(meshtastic.NodeID(h.From), "says:", string(d.Payload))
-		if h.To == node.NodeNum() {
-			if _, err := node.SendText(h.From, "echo: "+string(d.Payload)); err != nil {
+		// A reply is not echoed, so two of these nodes do not echo each other forever.
+		if h.To == node.NodeNum() && d.ReplyID == 0 {
+			echo := &meshtastic.Data{Port: meshtastic.PortText, Payload: append([]byte("echo: "), d.Payload...), ReplyID: h.ID}
+			if _, err := node.Send(h.From, echo, true); err != nil {
 				println("send error:", err.Error())
 			}
 		}

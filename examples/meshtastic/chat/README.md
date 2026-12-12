@@ -1,6 +1,6 @@
 # Meshtastic chat
 
-Joins the default LongFast channel and prints text messages. Direct messages get an echo back. It sends its NodeInfo at start and every 15 minutes, so it shows up in the node list of other Meshtastic devices.
+Joins the default LongFast channel and prints text messages. Direct messages get an echo back, sent as a reply. Replies are not echoed. It sends its NodeInfo at start and every 15 minutes, so it shows up in the node list of other Meshtastic devices.
 
 ```
 $ tinygo monitor

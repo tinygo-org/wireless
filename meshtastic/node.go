@@ -287,13 +287,18 @@ func (n *Node) receive(b []byte) {
 	if err != nil || h.From == n.cfg.NodeNum {
 		return
 	}
+	toUs := h.To == n.cfg.NodeNum
 	key := packetKey{h.From, h.ID}
-	if n.wasSeen(key) {
+	dup := n.wasSeen(key)
+	if dup {
 		// Someone else relayed it first, as perhapsCancelDupe in FloodingRouter.cpp.
 		n.cancel(key)
-		return
+		if !toUs || !h.WantAck {
+			return
+		}
+	} else {
+		n.markSeen(key)
 	}
-	n.markSeen(key)
 
 	var d Data
 	ok := false
@@ -302,8 +307,14 @@ func (n *Node) receive(b []byte) {
 		n.ch.Crypt(h.From, h.ID, payload)
 		ok = d.Decode(payload) == nil && d.Port != 0
 	}
+	if dup {
+		// Our ack may have been lost, as shouldFilterReceived in ReliableRouter.cpp.
+		if ok {
+			n.ack(&h)
+		}
+		return
+	}
 
-	toUs := h.To == n.cfg.NodeNum
 	if ok && !toUs && h.To != Broadcast {
 		// Stop relaying a direct message that was answered, as sniffReceived in FloodingRouter.cpp.
 		if d.RequestID != 0 {

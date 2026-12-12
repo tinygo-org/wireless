@@ -189,15 +189,27 @@ func TestReceiveText(t *testing.T) {
 	if len(got) != 1 || got[0] != "hi" {
 		t.Errorf("got %q", got)
 	}
-	// Only the ack, no rebroadcast of a packet to us.
-	if len(r.tx) != 1 {
+	// An ack for each copy in case the first was lost, no rebroadcast of a packet to us.
+	if len(r.tx) != 2 {
 		t.Fatalf("sent %d", len(r.tx))
 	}
-	ah, ad := decode(t, r.tx[0])
-	var rt Routing
-	rt.Decode(ad.Payload)
-	if ah.To != other || ad.Port != PortRouting || ad.RequestID != 1 || rt.Error != RoutingNone {
-		t.Errorf("ack %+v %+v", ah, ad)
+	for _, b := range r.tx {
+		ah, ad := decode(t, b)
+		var rt Routing
+		rt.Decode(ad.Payload)
+		if ah.To != other || ad.Port != PortRouting || ad.RequestID != 1 || rt.Error != RoutingNone {
+			t.Errorf("ack %+v %+v", ah, ad)
+		}
+	}
+
+	// No ack for a copy that does not want one.
+	r.tx = nil
+	h.ID, h.WantAck = 2, false
+	pkt = packet(t, h, &Data{Port: PortText, Payload: []byte("hi")})
+	r.rx = [][]byte{pkt, pkt}
+	n.Process(5 * time.Millisecond)
+	if len(got) != 2 || len(r.tx) != 0 {
+		t.Errorf("got %q sent %d", got, len(r.tx))
 	}
 }
 

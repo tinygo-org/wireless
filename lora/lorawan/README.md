@@ -1,5 +1,10 @@
 # LoRaWAN
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="../../images/lorawan-white.svg">
+  <img src="../../images/lorawan.svg" alt="LoRaWAN logo" height="48">
+</picture>
+
 Long Range Wide Area Networking (LoRaWAN). A LoRaWAN 1.0.4 Class A end device that does not allocate on the heap after it joins.
 
 https://en.wikipedia.org/wiki/LoRa#LoRaWAN

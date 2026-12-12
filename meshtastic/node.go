@@ -117,6 +117,13 @@ func New(radio lora.Radio, cfg Config) (*Node, error) {
 		}
 		cfg.Channel = ch
 	}
+	if cfg.Channel.Name == "" {
+		// An unnamed channel hashes the preset name, see Channels::getName in the firmware.
+		ch := *cfg.Channel
+		ch.Name = cfg.Preset.String()
+		ch.hash = xorHash([]byte(ch.Name)) ^ xorHash(ch.key[:ch.n])
+		cfg.Channel = &ch
+	}
 	n := &Node{
 		radio:  radio,
 		cfg:    cfg,

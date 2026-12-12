@@ -113,6 +113,11 @@ func TestNewDefaults(t *testing.T) {
 	if n.NodeNum() < numReserved {
 		t.Errorf("node %x", n.NodeNum())
 	}
+	ch, _ := NewChannel("", DefaultPSK)
+	n, _ = newTestNode(t, Config{Channel: ch})
+	if n.ch.Name != "LongFast" || n.ch.Hash() != 8 || n.Frequency() != 906875000 || ch.Name != "" {
+		t.Errorf("channel %q hash %d", n.ch.Name, n.ch.Hash())
+	}
 	if _, err := New(&fakeRadio{}, Config{Region: &EU868, Preset: ShortTurbo}); err != ErrRegion {
 		t.Errorf("got %v", err)
 	}

@@ -203,7 +203,7 @@ func (n *Node) Handle(port PortNum, h Handler) error {
 
 // SendText sends a text message. To is a node number or Broadcast.
 func (n *Node) SendText(to uint32, text string) (uint32, error) {
-	if len(text) > len(n.inner) {
+	if len(text) > MaxDataLen {
 		return 0, ErrTooBig
 	}
 	k := copy(n.inner[:], text)
@@ -226,6 +226,9 @@ func (n *Node) SendPosition(p *Position) (uint32, error) {
 // Send sends a payload and returns the packet ID. The payload may use the same
 // memory as an earlier Send.
 func (n *Node) Send(to uint32, d *Data, wantAck bool) (uint32, error) {
+	if len(d.Payload) > MaxDataLen {
+		return 0, ErrTooBig
+	}
 	if d.WantResponse {
 		d.Bitfield |= BitWantResponse
 	}

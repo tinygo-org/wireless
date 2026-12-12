@@ -18,6 +18,9 @@ const (
 	BitWantResponse = 1 << 1
 )
 
+// MaxDataLen is the largest Data payload, DATA_PAYLOAD_LEN in mesh.proto.
+const MaxDataLen = 233
+
 // Data is the decrypted payload of a packet, message Data in mesh.proto.
 type Data struct {
 	Port         PortNum

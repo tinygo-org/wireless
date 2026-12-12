@@ -150,7 +150,13 @@ func TestSendText(t *testing.T) {
 	if _, err := n.SendText(Broadcast, string(make([]byte, 300))); err != ErrTooBig {
 		t.Errorf("got %v", err)
 	}
-	if _, err := n.SendText(Broadcast, string(make([]byte, MaxPayloadLen))); err != ErrTooBig {
+	if _, err := n.SendText(Broadcast, string(make([]byte, MaxDataLen+1))); err != ErrTooBig {
+		t.Errorf("got %v", err)
+	}
+	if _, err := n.SendText(Broadcast, string(make([]byte, MaxDataLen))); err != nil {
+		t.Errorf("got %v", err)
+	}
+	if _, err := n.Send(Broadcast, &Data{Port: PortText, Payload: make([]byte, MaxDataLen+1)}, false); err != ErrTooBig {
 		t.Errorf("got %v", err)
 	}
 }

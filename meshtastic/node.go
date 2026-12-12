@@ -185,6 +185,8 @@ func (n *Node) Frequency() uint32 {
 func (n *Node) Configure() {
 	m := n.cfg.Preset.Modem(n.cfg.Region.Wide)
 	r := n.radio
+	// LoraConfig is the only way to set Ldr, and it changes the sync word, so the setters follow.
+	r.LoraConfig(lora.Config{Ldr: m.lowDataRate()})
 	r.SetFrequency(n.freq)
 	r.SetBandwidth(m.Bandwidth)
 	r.SetSpreadingFactor(m.SpreadingFactor)

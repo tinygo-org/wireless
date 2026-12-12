@@ -98,6 +98,17 @@ func TestNewDefaults(t *testing.T) {
 		r.conf.Preamble != 16 || r.conf.SyncWord != SyncWordSX126x || r.conf.LoraTxPowerDBm != 30 {
 		t.Errorf("config %+v", r.conf)
 	}
+	if r.conf.Ldr != lora.LowDataRateOptimizeOff {
+		t.Error("ldr on for LongFast")
+	}
+	for _, p := range []Preset{LongSlow, LongModerate} {
+		n, r = newTestNode(t, Config{Preset: p})
+		n.Configure()
+		if r.conf.Ldr != lora.LowDataRateOptimizeOn || r.conf.SyncWord != SyncWordSX126x {
+			t.Errorf("%v config %+v", p, r.conf)
+		}
+	}
+	n, _ = newTestNode(t, Config{})
 	if n.Frequency() != 906875000 || n.NodeNum() != us || n.cfg.User.ID != "!0a0b0c0d" {
 		t.Error("defaults")
 	}

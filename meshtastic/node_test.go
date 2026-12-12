@@ -342,8 +342,19 @@ func TestRebroadcastCanceled(t *testing.T) {
 
 func TestNodeInfoResponse(t *testing.T) {
 	n, r := newTestNode(t, Config{})
+	n.slotTime = time.Hour
 	h := Header{To: Broadcast, From: other, ID: 10, HopLimit: 0}
 	r.rx = [][]byte{packet(t, h, &Data{Port: PortNodeInfo, WantResponse: true})}
+	n.Process(time.Millisecond)
+	// The answer waits a random delay.
+	_, ok := n.nextDue()
+	if !ok || len(r.tx) != 0 {
+		t.Fatalf("queued %v sent %d", ok, len(r.tx))
+	}
+	n.slotTime = time.Microsecond
+	for i := range n.pending {
+		n.pending[i].at = time.Now()
+	}
 	n.Process(time.Millisecond)
 	if len(r.tx) != 1 {
 		t.Fatalf("sent %d", len(r.tx))

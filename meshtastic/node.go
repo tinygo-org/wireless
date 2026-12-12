@@ -235,15 +235,24 @@ func (n *Node) SendPosition(p *Position) (uint32, error) {
 // Send sends a payload and returns the packet ID. The payload may use the same
 // memory as an earlier Send.
 func (n *Node) Send(to uint32, d *Data, wantAck bool) (uint32, error) {
+	k, id, err := n.build(n.tx[:], to, d, wantAck)
+	if err != nil {
+		return 0, err
+	}
+	return id, n.radio.Tx(n.tx[:k], txTimeoutMs)
+}
+
+// build puts a packet from this node in b and returns its length and ID.
+func (n *Node) build(b []byte, to uint32, d *Data, wantAck bool) (int, uint32, error) {
 	if len(d.Payload) > MaxDataLen {
-		return 0, ErrTooBig
+		return 0, 0, ErrTooBig
 	}
 	if d.WantResponse {
 		d.Bitfield |= BitWantResponse
 	}
-	b := d.Append(n.data[:0])
-	if len(b) > MaxPayloadLen {
-		return 0, ErrTooBig
+	p := d.Append(n.data[:0])
+	if len(p) > MaxPayloadLen {
+		return 0, 0, ErrTooBig
 	}
 	h := Header{
 		To:        to,
@@ -255,11 +264,28 @@ func (n *Node) Send(to uint32, d *Data, wantAck bool) (uint32, error) {
 		Channel:   n.ch.Hash(),
 		RelayNode: byte(n.cfg.NodeNum),
 	}
-	h.Put(n.tx[:])
-	k := HeaderLen + copy(n.tx[HeaderLen:], b)
-	n.ch.Crypt(h.From, h.ID, n.tx[HeaderLen:k])
+	h.Put(b)
+	k := HeaderLen + copy(b[HeaderLen:], p)
+	n.ch.Crypt(h.From, h.ID, b[HeaderLen:k])
 	n.markSeen(packetKey{h.From, h.ID})
-	return h.ID, n.radio.Tx(n.tx[:k], txTimeoutMs)
+	return k, h.ID, nil
+}
+
+// sendLater queues a packet after the random delay of getTxDelayMsec in
+// RadioInterface.cpp, so nodes answering the same request do not collide.
+func (n *Node) sendLater(to uint32, d *Data) {
+	p := n.free()
+	if p == nil {
+		return
+	}
+	k, id, err := n.build(p.b[:], to, d, false)
+	if err != nil {
+		return
+	}
+	p.key = packetKey{n.cfg.NodeNum, id}
+	p.n = k
+	slots := n.random() % (1 << cwMid)
+	p.at = time.Now().Add(time.Duration(slots) * n.slotTime)
 }
 
 // Process receives and handles packets and sends rebroadcasts until timeout.
@@ -347,7 +373,7 @@ func (n *Node) receive(b []byte) {
 	}
 	if d.Port == PortNodeInfo && d.WantResponse && time.Since(n.lastInfo) > nodeInfoWait {
 		n.lastInfo = time.Now()
-		n.SendNodeInfo(h.From, false)
+		n.sendLater(h.From, &Data{Port: PortNodeInfo, Payload: n.cfg.User.Append(n.inner[:0])})
 	}
 	for i := range n.nhandlers {
 		if n.ports[i] == d.Port {
@@ -365,11 +391,7 @@ func (n *Node) ack(h *Header) {
 // rebroadcast queues the packet with one hop less after the delay of a client
 // from getTxDelayMsecWeighted in RadioInterface.cpp.
 func (n *Node) rebroadcast(h Header, b []byte) {
-	for i := range n.pending {
-		p := &n.pending[i]
-		if p.n != 0 {
-			continue
-		}
+	if p := n.free(); p != nil {
 		h.HopLimit--
 		h.RelayNode = byte(n.cfg.NodeNum)
 		// A flooded packet has no next hop, as NextHopRouter::send in the firmware.
@@ -379,8 +401,17 @@ func (n *Node) rebroadcast(h Header, b []byte) {
 		h.Put(p.b[:])
 		slots := 2*cwMax + n.random()%(1<<cwMid)
 		p.at = time.Now().Add(time.Duration(slots) * n.slotTime)
-		return
 	}
+}
+
+// free returns an empty queue entry or nil.
+func (n *Node) free() *pending {
+	for i := range n.pending {
+		if n.pending[i].n == 0 {
+			return &n.pending[i]
+		}
+	}
+	return nil
 }
 
 // due returns a queued packet to send now and removes it from the queue.

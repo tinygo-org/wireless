@@ -205,14 +205,14 @@ func TestRebroadcast(t *testing.T) {
 	n, r := newTestNode(t, Config{})
 	var got int
 	n.Handle(PortText, func(h *Header, d *Data) { got++ })
-	h := Header{To: Broadcast, From: other, ID: 2, HopLimit: 2, HopStart: 3, RelayNode: 0x44}
+	h := Header{To: Broadcast, From: other, ID: 2, HopLimit: 2, HopStart: 3, RelayNode: 0x44, NextHop: 0x0d}
 	r.rx = [][]byte{packet(t, h, &Data{Port: PortText, Payload: []byte("hi")})}
 	n.Process(20 * time.Millisecond)
 	if got != 1 || len(r.tx) != 1 {
 		t.Fatalf("got %d sent %d", got, len(r.tx))
 	}
 	rh, rd := decode(t, r.tx[0])
-	if rh.HopLimit != 1 || rh.HopStart != 3 || rh.RelayNode != 0x0d || rh.From != other || string(rd.Payload) != "hi" {
+	if rh.HopLimit != 1 || rh.HopStart != 3 || rh.RelayNode != 0x0d || rh.NextHop != 0 || rh.From != other || string(rd.Payload) != "hi" {
 		t.Errorf("got %+v %+v", rh, rd)
 	}
 

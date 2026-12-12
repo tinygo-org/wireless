@@ -344,6 +344,8 @@ func (n *Node) rebroadcast(h Header, b []byte) {
 		}
 		h.HopLimit--
 		h.RelayNode = byte(n.cfg.NodeNum)
+		// A flooded packet has no next hop, as NextHopRouter::send in the firmware.
+		h.NextHop = 0
 		p.key = packetKey{h.From, h.ID}
 		p.n = copy(p.b[:], b)
 		h.Put(p.b[:])

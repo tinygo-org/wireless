@@ -276,6 +276,20 @@ func TestRebroadcastCanceled(t *testing.T) {
 		t.Error("not canceled by ack")
 	}
 
+	// So does a reply.
+	dm.ID = 12
+	r.rx = [][]byte{packet(t, dm, &Data{Port: PortText})}
+	n.Process(time.Millisecond)
+	reply := Header{To: other, From: 0x55555555, ID: 13}
+	r.rx = [][]byte{packet(t, reply, &Data{Port: PortText, ReplyID: 12})}
+	n.Process(time.Millisecond)
+	for i := range n.pending {
+		if n.pending[i].n != 0 && n.pending[i].key == (packetKey{other, 12}) {
+			t.Error("not canceled by reply")
+		}
+	}
+	n.pending = [pendingLen]pending{}
+
 	// The queue holds pendingLen packets.
 	for i := range uint32(pendingLen + 1) {
 		h.ID = 100 + i

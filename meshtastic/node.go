@@ -304,9 +304,14 @@ func (n *Node) receive(b []byte) {
 	}
 
 	toUs := h.To == n.cfg.NodeNum
-	if ok && !toUs && h.To != Broadcast && (d.RequestID != 0 || d.ReplyID != 0) {
-		// Stop relaying a direct message that was acked, as sniffReceived in FloodingRouter.cpp.
-		n.cancel(packetKey{h.To, d.RequestID})
+	if ok && !toUs && h.To != Broadcast {
+		// Stop relaying a direct message that was answered, as sniffReceived in FloodingRouter.cpp.
+		if d.RequestID != 0 {
+			n.cancel(packetKey{h.To, d.RequestID})
+		}
+		if d.ReplyID != 0 {
+			n.cancel(packetKey{h.To, d.ReplyID})
+		}
 	}
 	if !toUs && h.HopLimit > 0 && !n.cfg.NoRebroadcast {
 		n.rebroadcast(h, b)

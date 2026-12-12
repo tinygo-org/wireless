@@ -4,82 +4,7 @@
 
 Wireless communication protocol implementations to be used by TinyGo supported radios.
 
-For example, this program sends WSPR packet data:
-
-```go
-package main
-
-import (
-	"time"
-
-	"tinygo.org/x/wireless/wspr"
-)
-
-func main() {
-	println("Starting WSPR communication example...")
-	time.Sleep(2 * time.Second)
-
-	// init the modem
-	println("WSPR modem initialized.")
-	radio := initRadio()
-
-	frequency := radio.GetBaseFrequency()
-	println("Transmitting on frequency", frequency, "Hz")
-
-	data := make([]byte, 256)
-
-	// Example WSPR packet data
-	// K1ABC FN42 37
-	// See https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
-	msg, err := wspr.NewMessage("K1ABC", "FN42", 37)
-	if err != nil {
-		println("Error creating WSPR message:", err.Error())
-		return
-	}
-	n, err := msg.WriteSymbols(data)
-	if err != nil {
-		println("error writing WSPR message")
-		return
-	}
-
-	// transmit some data
-	for range 50 {
-		println("Transmitting WSPR message with", n, "symbols")
-		if err := radio.WriteSymbols(data[:n]); err != nil {
-			println("error transmitting WSPR message:", err.Error())
-			return
-		}
-
-		println("Waiting for next transmission...")
-		time.Sleep(15 * time.Second)
-	}
-
-	time.Sleep(2 * time.Second)
-
-	// put the radio in standby
-	println("Putting radio in standby mode...")
-	radio.Standby()
-	time.Sleep(1 * time.Second)
-
-	println("WSPR modem example completed.")
-	radio.Close()
-}
-```
-
 ## Supported Protocols
-
-| Protocol | Package | Description |
-| --- | --- | --- |
-| [AFSK](afsk) | `afsk` | Audio Frequency-Shift Keying |
-| [FSK4](fsk4) | `fsk4` | 4-level Frequency-Shift Keying |
-| [IEEE 802.15.4](ieee802154) | `ieee802154` | MAC layer for the low power radio standard under Zigbee and Thread |
-| [LoRaWAN](lora/lorawan) | `lora/lorawan` | Long Range Wide Area Networking |
-| [Meshtastic](meshtastic) | `meshtastic` | Meshtastic client node over LoRa |
-| [Morse](morse) | `morse` | Morse code |
-| [Thread](thread) | `thread` | Thread 1.1 minimal end device |
-| [U4B](u4b) | `u4b` | Telemetry over WSPR |
-| [WSPR](wspr) | `wspr` | Weak Signal Propagation Reporter |
-| [Zigbee](zigbee) | `zigbee` | Zigbee 3.0 end device |
 
 ### AFSK
 
@@ -101,6 +26,11 @@ https://en.wikipedia.org/wiki/IEEE_802.15.4
 
 ### LoRa
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/lora-white.svg">
+  <img src="images/lora.svg" alt="LoRa Alliance logo" height="48">
+</picture>
+
 Long Range (LoRa)
 
 https://en.wikipedia.org/wiki/LoRa
@@ -109,9 +39,25 @@ The LoRa radio types are in [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinyg
 
 ### LoRaWAN
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/lorawan-white.svg">
+  <img src="images/lorawan.svg" alt="LoRaWAN logo" height="48">
+</picture>
+
 Long Range Wide Area Networking (LoRaWAN). A Class A end device with OTAA, ABP, downlinks, MAC commands and ADR. Supports the AU915, EU868, US915 and WW2G4 regions.
 
 https://en.wikipedia.org/wiki/LoRa#LoRaWAN
+
+### Meshtastic
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/meshtastic-white.svg">
+  <img src="images/meshtastic.svg" alt="Meshtastic logo" height="48">
+</picture>
+
+Meshtastic is a LoRa-based mesh networking protocol and software platform.
+
+https://en.wikipedia.org/wiki/Meshtastic
 
 ### Morse
 
@@ -120,6 +66,11 @@ Morse code
 https://en.wikipedia.org/wiki/Morse_code#Amateur_radio
 
 ### Thread
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/thread-white.svg">
+  <img src="images/thread.svg" alt="Thread logo" height="48">
+</picture>
 
 A Thread 1.1 minimal end device that is always on, built on the IEEE 802.15.4 MAC. It attaches to a network such as one from an OpenThread Border Router, and sends and receives UDP.
 
@@ -139,6 +90,11 @@ https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
 
 ### Zigbee
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/zigbee-white.svg">
+  <img src="images/zigbee.svg" alt="Zigbee logo" height="48">
+</picture>
+
 A Zigbee 3.0 end device that is always on, built on the IEEE 802.15.4 MAC. It joins networks such as Zigbee2MQTT or ZHA.
 
 https://en.wikipedia.org/wiki/Zigbee
@@ -151,3 +107,51 @@ https://en.wikipedia.org/wiki/Zigbee
 - SX127X
 - SX128X
 - STM32WLx
+
+## How To Use
+
+### Connect to a radio
+
+First, connect to one of the radios that supports the protocol you want to use:
+
+```go
+	radio := sx126x.New(spi)
+	radio.SetDeviceType(sx126x.DEVICE_TYPE_SX1262)
+
+	// Create radio controller for target
+	if err := radio.SetRadioController(newRadioControl()); err != nil {
+		return nil, err
+	}
+
+	if state := radio.DetectDevice(); !state {
+		return nil, errRadioNotFound
+	}
+```
+
+### Use it with a protocol
+
+Once you have a radio, you can use it with your desired protocol,
+
+This program supports LoraWAN:
+
+```go
+	dev := &lorawan.Device{
+		Radio:   radio,
+		Plan:    &region.US915Plan{SubBand: 2},
+		DevEUI:  devEUI,
+		JoinEUI: joinEUI,
+		AppKey:  appKey,
+		ADR:     true,
+	}
+	radio.SetPublicNetwork(true)
+
+	for dev.Join() != nil {
+		time.Sleep(15 * time.Second)
+	}
+
+	dl, err := dev.Send(1, []byte("hello"))
+	if dl.Received {
+		println("downlink on port", dl.Port)
+	}
+```
+

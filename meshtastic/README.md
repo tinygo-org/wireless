@@ -9,11 +9,13 @@ https://meshtastic.org/docs/overview/mesh-algo/
 - Modem presets and frequency slots for every region
 - Channels with AES-128 and AES-256 keys, including the default key
 - Text, NodeInfo and Position messages
+- Direct messages with PKI, X25519 and AES-256-CCM, as firmware 2.5 and later require
+- A Block interface to use a hardware AES
 - Acks for direct messages that want one
 - Answers NodeInfo requests
 - Flood rebroadcast with hop limit, duplicate filtering and canceling when another node relays first
 
-Not yet supported: PKI direct messages, MQTT, admin messages and telemetry.
+Not yet supported: MQTT, admin messages and telemetry.
 
 Without `NodeNum` the node picks a random number at each start, and other nodes then list it again as a new node. `NodeNumFrom` makes a stable one from a unique ID.
 
@@ -47,6 +49,12 @@ node.SendText(meshtastic.Broadcast, "hello mesh")
 for {
 	node.Process(time.Minute)
 }
+```
+
+For direct messages give the node an X25519 private key. Keep it across restarts, since other nodes keep the first public key they see for a node. The node learns the keys of other nodes from their NodeInfo, and `SendText` to a node returns `ErrNoPublicKey` until it has one.
+
+```go
+cfg.PrivateKey = &key // 32 random bytes saved in flash
 ```
 
 For a private channel pass its name and key.

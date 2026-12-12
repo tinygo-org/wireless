@@ -40,6 +40,7 @@ type Header struct {
 	Channel   uint8 // channel hash
 	NextHop   uint8 // last byte of the next hop node number
 	RelayNode uint8 // last byte of the relaying node number
+	PKI       bool  // set on receive when the payload was PKI encrypted, not sent
 }
 
 // Put writes the header to the first HeaderLen bytes of b.

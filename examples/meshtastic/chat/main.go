@@ -36,11 +36,12 @@ func main() {
 	}
 
 	node, err := meshtastic.New(radio, meshtastic.Config{
-		NodeNum:  nodeNum(),
-		Region:   region,
-		Preset:   meshtastic.LongFast,
-		SyncWord: syncWord,
-		User:     meshtastic.User{LongName: name, ShortName: "TG"},
+		NodeNum:    nodeNum(),
+		Region:     region,
+		Preset:     meshtastic.LongFast,
+		SyncWord:   syncWord,
+		User:       meshtastic.User{LongName: name, ShortName: "TG"},
+		PrivateKey: privateKey(),
 	})
 	if err != nil {
 		fail(err)

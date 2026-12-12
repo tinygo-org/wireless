@@ -10,6 +10,10 @@ node !a1b2c3d4 is Base Station
 !a1b2c3d4 says: hello
 ```
 
+Direct messages use PKI. On the first start the example makes a private key and saves it at the start of the flash after the program, so it keeps the same key after a restart or a new flash. It answers direct messages from nodes whose NodeInfo it has heard.
+
+On the ESP32 there is no flash support, so the key is new at each start. Other nodes keep the first key they see, so direct messages stop after a restart. The RP2040 has no crypto/rand, so it has no key and no direct messages.
+
 The node number comes from the chip ID, so it stays the same after a restart. On chips without `machine.DeviceID`, such as the ESP32-S3, it is random at each start.
 
 Set the region with `-ldflags="-X main.reg=EU_868"` and the name with `-X main.name=...`. The region names are the ones from the Meshtastic app, such as US, EU_868, EU_433, ANZ and LORA_24.

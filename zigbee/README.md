@@ -1,9 +1,6 @@
 # Zigbee
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/zigbee-white.svg">
-  <img src="../images/zigbee.svg" alt="Zigbee logo" height="48">
-</picture>
+<img src="../images/zigbee.svg" alt="Zigbee logo" height="48">
 
 A Zigbee 3.0 end device that is always on. It runs on top of the [IEEE 802.15.4](../ieee802154) MAC and joins networks such as Zigbee2MQTT or ZHA.
 

@@ -1,9 +1,6 @@
 # Meshtastic
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/meshtastic-white.svg">
-  <img src="../images/meshtastic.svg" alt="Meshtastic logo" height="48">
-</picture>
+<img src="../images/meshtastic.svg" alt="Meshtastic logo" height="48">
 
 A Meshtastic client node on a LoRa radio. It talks to stock Meshtastic devices on the same channel and rebroadcasts packets for the mesh.
 

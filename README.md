@@ -26,10 +26,7 @@ https://en.wikipedia.org/wiki/IEEE_802.15.4
 
 ### LoRa
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/lora-white.svg">
-  <img src="images/lora.svg" alt="LoRa Alliance logo" height="48">
-</picture>
+<img src="images/lora.svg" alt="LoRa Alliance logo" height="48">
 
 Long Range (LoRa)
 
@@ -39,10 +36,7 @@ The LoRa radio types are in [tinygo.org/x/drivers/lora](https://pkg.go.dev/tinyg
 
 ### LoRaWAN
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/lorawan-white.svg">
-  <img src="images/lorawan.svg" alt="LoRaWAN logo" height="48">
-</picture>
+<img src="images/lorawan.svg" alt="LoRaWAN logo" height="48">
 
 Long Range Wide Area Networking (LoRaWAN). A Class A end device with OTAA, ABP, downlinks, MAC commands and ADR. Supports the AU915, EU868, US915 and WW2G4 regions.
 
@@ -50,10 +44,7 @@ https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 
 ### Meshtastic
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/meshtastic-white.svg">
-  <img src="images/meshtastic.svg" alt="Meshtastic logo" height="48">
-</picture>
+<img src="images/meshtastic.svg" alt="Meshtastic logo" height="48">
 
 Meshtastic is a LoRa-based mesh networking protocol and software platform.
 
@@ -67,10 +58,7 @@ https://en.wikipedia.org/wiki/Morse_code#Amateur_radio
 
 ### Thread
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/thread-white.svg">
-  <img src="images/thread.svg" alt="Thread logo" height="48">
-</picture>
+<img src="images/thread.svg" alt="Thread logo" height="48">
 
 A Thread 1.1 minimal end device that is always on, built on the IEEE 802.15.4 MAC. It attaches to a network such as one from an OpenThread Border Router, and sends and receives UDP.
 
@@ -90,10 +78,7 @@ https://en.wikipedia.org/wiki/WSPR_(amateur_radio_software)
 
 ### Zigbee
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/zigbee-white.svg">
-  <img src="images/zigbee.svg" alt="Zigbee logo" height="48">
-</picture>
+<img src="images/zigbee.svg" alt="Zigbee logo" height="48">
 
 A Zigbee 3.0 end device that is always on, built on the IEEE 802.15.4 MAC. It joins networks such as Zigbee2MQTT or ZHA.
 

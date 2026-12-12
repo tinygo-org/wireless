@@ -1,9 +1,6 @@
 # Thread
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="../images/thread-white.svg">
-  <img src="../images/thread.svg" alt="Thread logo" height="48">
-</picture>
+<img src="../images/thread.svg" alt="Thread logo" height="48">
 
 A Thread 1.1 minimal end device that is always on. It runs on top of the [IEEE 802.15.4](../ieee802154) MAC and attaches to a Thread network such as one from an OpenThread Border Router.
 

@@ -1,6 +1,6 @@
 module tinygo.org/x/wireless
 
-go 1.26.3
+go 1.26.0
 
 require (
 	github.com/chewxy/math32 v1.11.1

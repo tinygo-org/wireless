@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/chewxy/math32 v1.11.1
-	github.com/soypat/lcrypto v0.0.0-20261207154656-75a95e471702
+	github.com/soypat/lcrypto v0.0.0-20261215170214-4153b6aef276
 	github.com/soypat/lneto v0.4.0
 	tinygo.org/x/drivers v0.37.1-0.20261203110501-7b93c90bbf6a
 )

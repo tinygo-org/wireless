@@ -93,3 +93,17 @@ func TestValidKey(t *testing.T) {
 		t.Error("wrong")
 	}
 }
+
+// TestIdentityDecoder checks a key pair from the README of
+// https://github.com/michaelhart/meshcore-decoder
+func TestIdentityDecoder(t *testing.T) {
+	var id identity
+	key := [PrivateKeySize]byte(unhex("18469d6140447f77de13cd8d761e605431f52269fbff43b0925752ed9e674543" +
+		"5dc6a86d2568af8b70d3365db3f88234760c8ecc645ce469829bc45b65f1d5d5"))
+	if err := id.init(&key); err != nil {
+		t.Fatal(err)
+	}
+	if want := unhex("4852b69364572b52efa1b6bb3e6d0abed4f389a1cbfbb60a9bba2cce649caf0e"); !bytes.Equal(id.pub[:], want) {
+		t.Errorf("public key %x, want %x", id.pub, want)
+	}
+}

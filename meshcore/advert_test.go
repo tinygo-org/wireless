@@ -88,3 +88,26 @@ func TestAdvertSignature(t *testing.T) {
 		t.Error("parsed a short advert")
 	}
 }
+
+// TestAdvertCapture checks an advert received on air, from the README of
+// https://github.com/michaelhart/meshcore-decoder
+func TestAdvertCapture(t *testing.T) {
+	var p Packet
+	err := p.Parse(unhex("11007E7662676F7F0850A8A355BAAFBFC1EB7B4174C340442D7D7161C9474A2C94006CE7CF682E58408DD8FCC51906ECA98EBF94A037886BDADE7ECD09FD92B839491DF3809C9454F5286D1D3370AC31A34593D569E9A042A3B41FD331DFFB7E18599CE1E60992A076D50238C5B8F85757375354522F50756765744D65736820436F75676172"))
+	if err != nil || p.Type != PayloadAdvert || p.Route != RouteFlood {
+		t.Fatalf("%v %+v", err, p)
+	}
+	var a Advert
+	sig, appData, err := parseAdvert(&a, p.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Timestamp != 1758455660 || a.Type != NodeRepeater || string(a.Name) != "WW7STR/PugetMesh Cougar" ||
+		!a.HasLocation || a.Lat != 47543968 || a.Lon != -122108616 {
+		t.Errorf("got %+v", a)
+	}
+	var id identity
+	if !id.verify(a.PublicKey[:], signedMessage(nil, &a.PublicKey, a.Timestamp, appData), sig) {
+		t.Error("signature rejected")
+	}
+}

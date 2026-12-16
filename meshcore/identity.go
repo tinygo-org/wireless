@@ -2,6 +2,7 @@ package meshcore
 
 import (
 	"bytes"
+	"io"
 
 	"github.com/soypat/lcrypto/ed25519"
 	"github.com/soypat/lcrypto/sha512"
@@ -29,6 +30,34 @@ func NewPrivateKey(seed *[SeedSize]byte) [PrivateKeySize]byte {
 	key[31] &= 63
 	key[31] |= 64
 	return key
+}
+
+// GenerateKey returns a new private key from rand, or from crypto/rand when rand
+// is nil. It draws again for the 1 in 128 keys that
+// LocalIdentity::validatePrivateKey in the firmware refuses.
+func GenerateKey(rand io.Reader) ([PrivateKeySize]byte, error) {
+	var seed [SeedSize]byte
+	var s ed25519.Signer
+	defer s.Zeroize()
+	defer clear(seed[:])
+	for {
+		var err error
+		if rand == nil {
+			_, err = randRead(seed[:])
+		} else {
+			_, err = io.ReadFull(rand, seed[:])
+		}
+		if err != nil {
+			return [PrivateKeySize]byte{}, ErrRandom
+		}
+		key := NewPrivateKey(&seed)
+		if err := s.SetExpanded(key[:]); err != nil {
+			return [PrivateKeySize]byte{}, err
+		}
+		if pub, _ := s.PublicKey(); validKey(pub) {
+			return key, nil
+		}
+	}
 }
 
 // identity is the key pair of the node. It signs adverts and makes the

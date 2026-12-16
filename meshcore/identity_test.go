@@ -107,3 +107,35 @@ func TestIdentityDecoder(t *testing.T) {
 		t.Errorf("public key %x, want %x", id.pub, want)
 	}
 }
+
+func TestGenerateKey(t *testing.T) {
+	a, err := GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := GenerateKey(nil)
+	if a == b {
+		t.Error("same key twice")
+	}
+	var id identity
+	if err := id.init(&a); err != nil || !validKey(id.pub[:]) {
+		t.Errorf("%v %x", err, id.pub)
+	}
+	defer func(f func([]byte) (int, error)) { randRead = f }(randRead)
+	randRead = func([]byte) (int, error) { return 0, ErrRandom }
+	// A reader that gives the same seed gives the same key.
+	k1, _ := GenerateKey(bytes.NewReader(make([]byte, SeedSize)))
+	k2, _ := GenerateKey(bytes.NewReader(make([]byte, SeedSize)))
+	if k1 != k2 {
+		t.Error("reader seed ignored")
+	}
+	if _, err := GenerateKey(bytes.NewReader(nil)); err != ErrRandom {
+		t.Errorf("got %v", err)
+	}
+	if _, err := GenerateKey(nil); err != ErrRandom {
+		t.Errorf("got %v", err)
+	}
+	if _, err := New(&fakeRadio{}, Config{}); err != ErrRandom {
+		t.Errorf("New got %v", err)
+	}
+}

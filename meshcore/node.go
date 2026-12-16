@@ -24,7 +24,14 @@ var (
 	ErrQueueFull   = errors.New("meshcore: send queue full, call Process")
 )
 
-var randRead = rand.Read
+// randRead fails without panic on targets such as the RP2040, where TinyGo
+// has no crypto/rand reader.
+var randRead = func(b []byte) (int, error) {
+	if rand.Reader == nil {
+		return 0, ErrRandom
+	}
+	return rand.Read(b)
+}
 
 const (
 	defaultTxPower = 20 // LORA_TX_POWER in the firmware
@@ -113,8 +120,11 @@ type Node struct {
 
 // New returns a node on the radio. Call Configure before use.
 func New(radio lora.Radio, cfg Config) (*Node, error) {
-	var seed [SeedSize + 4]byte
-	_, randErr := randRead(seed[:])
+	var seed [4]byte
+	if _, err := randRead(seed[:]); err != nil {
+		// The seed only spreads out ACK and path bytes, so time will do.
+		binary.LittleEndian.PutUint32(seed[:], uint32(time.Now().UnixNano()))
+	}
 	if strings.IndexByte(cfg.Name, 0) >= 0 {
 		// Receivers end the name at a zero byte, see AdvertDataParser.
 		return nil, ErrText
@@ -129,35 +139,21 @@ func New(radio lora.Radio, cfg Config) (*Node, error) {
 		cfg.TxPower = defaultTxPower
 	}
 	n := &Node{radio: radio, cfg: cfg, preset: cfg.Preset, start: time.Now()}
-	n.rng = binary.LittleEndian.Uint32(seed[SeedSize:]) | 1
-	if cfg.PrivateKey != nil {
-		if err := n.id.init(cfg.PrivateKey); err != nil {
+	n.rng = binary.LittleEndian.Uint32(seed[:]) | 1
+	key := cfg.PrivateKey
+	if key == nil {
+		k, err := GenerateKey(nil)
+		if err != nil {
 			return nil, err
 		}
-		if !validKey(n.id.pub[:]) {
-			return nil, ErrKey
-		}
-	} else {
-		if randErr != nil {
-			return nil, ErrRandom
-		}
-		// LocalIdentity::validatePrivateKey refuses 1 in 128 keys, so draw again.
-		for {
-			key := NewPrivateKey((*[SeedSize]byte)(seed[:SeedSize]))
-			err := n.id.init(&key)
-			clear(key[:])
-			if err != nil {
-				return nil, err
-			}
-			if validKey(n.id.pub[:]) {
-				break
-			}
-			if _, err := randRead(seed[:SeedSize]); err != nil {
-				return nil, ErrRandom
-			}
-		}
+		key = &k
 	}
-	clear(seed[:SeedSize])
+	if err := n.id.init(key); err != nil {
+		return nil, err
+	}
+	if !validKey(n.id.pub[:]) {
+		return nil, ErrKey
+	}
 	chs := cfg.Channels
 	if chs == nil {
 		chs = []*Channel{NewPublicChannel()}

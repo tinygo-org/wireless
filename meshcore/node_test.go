@@ -2,7 +2,9 @@ package meshcore
 
 import (
 	"bytes"
+	"crypto/rand"
 	"encoding/binary"
+	"io"
 	"testing"
 	"time"
 
@@ -149,6 +151,15 @@ func TestNewKey(t *testing.T) {
 			t.Errorf("got %v", err)
 		}
 	}
+}
+
+func TestNoRandom(t *testing.T) {
+	defer func(r io.Reader) { rand.Reader = r }(rand.Reader)
+	rand.Reader = nil
+	if _, err := New(&fakeRadio{}, Config{}); err != ErrRandom {
+		t.Errorf("got %v", err)
+	}
+	newNode(t, "a", 1, Config{})
 }
 
 func TestAdvert(t *testing.T) {

@@ -28,6 +28,16 @@ AFSK, FSK4, Morse and WSPR only transmit. Add receive support for radios that ca
 - Store and forward
 - MQTT
 
+## MeshCore
+
+- Repeater, with flood and direct forwarding
+- Room server
+- Logins, requests and responses
+- Signed text and CLI messages
+- Multipart ACKs
+- TRACE packets
+- Transport codes and region scopes
+
 ## LoRaWAN
 
 - Class B and Class C

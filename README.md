@@ -42,6 +42,12 @@ Long Range Wide Area Networking (LoRaWAN). A Class A end device with OTAA, ABP, 
 
 https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 
+### MeshCore
+
+A MeshCore chat node. It sends signed adverts, direct messages with ACKs and return paths, and messages on the Public, hashtag and private channels. It talks to the MeshCore app and stock MeshCore nodes.
+
+https://github.com/meshcore-dev/MeshCore
+
 ### Meshtastic
 
 <img src="images/meshtastic.svg" alt="Meshtastic logo" height="48">

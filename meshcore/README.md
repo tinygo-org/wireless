@@ -1,5 +1,7 @@
 # MeshCore
 
+<img src="../images/meshcore.svg" alt="MeshCore logo" height="48">
+
 A MeshCore chat node on a LoRa radio. It talks to stock MeshCore companion nodes and the MeshCore app on the same radio preset.
 
 https://github.com/meshcore-dev/MeshCore

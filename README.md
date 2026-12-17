@@ -44,6 +44,8 @@ https://en.wikipedia.org/wiki/LoRa#LoRaWAN
 
 ### MeshCore
 
+<img src="images/meshcore.svg" alt="MeshCore logo" height="48">
+
 A MeshCore chat node. It sends signed adverts, direct messages with ACKs and return paths, and messages on the Public, hashtag and private channels. It talks to the MeshCore app and stock MeshCore nodes.
 
 https://github.com/meshcore-dev/MeshCore

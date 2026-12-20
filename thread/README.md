@@ -59,4 +59,4 @@ ot-ctl udp send <device address> 1234 hello
 
 ## Example
 
-See [examples/thread/udp](../examples/thread/udp).
+See [examples/thread/udp](../examples/thread/udp) and [examples/thread/console](../examples/thread/console).

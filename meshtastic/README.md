@@ -68,4 +68,4 @@ cfg.Channel = ch
 
 ## Example
 
-See [examples/meshtastic/chat](../examples/meshtastic/chat).
+See [examples/meshtastic/chat](../examples/meshtastic/chat) and [examples/meshtastic/console](../examples/meshtastic/console).

@@ -3,7 +3,8 @@
 A serial console for a Zigbee 3.0 end device, with commands like the Espressif [esp-zigbee-console](https://github.com/espressif/esp-zigbee-sdk/tree/main/components/esp-zigbee-console). Build the data model, join a network and look at the device from the serial monitor. Turn on permit join in the coordinator first.
 
 ```
-tinygo flash -target xiao-esp32c6 -monitor ./examples/zigbee/console
+cd examples/zigbee/console
+tinygo flash -target xiao-esp32c6 -monitor .
 ```
 
 ```

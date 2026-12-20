@@ -56,7 +56,8 @@ func (e *Endpoint) cluster(id uint16) zcl.Cluster {
 type Config struct {
 	// Channels is the channel mask to scan. Zero means all channels.
 	Channels uint32
-	// TCLinkKey is the trust center link key. Nil means ZigBeeAlliance09.
+	// TCLinkKey is the trust center link key. Nil means ZigBeeAlliance09, with the
+	// distributed security global link key also accepted for the network key.
 	TCLinkKey *[security.KeySize]byte
 	Endpoints []Endpoint
 	// Manufacturer is the manufacturer code in the node descriptor.
@@ -113,6 +114,7 @@ type Device struct {
 	netKeySeq uint8
 	netCipher security.Block
 	ktkCipher security.Block
+	ktkDist   security.Block
 	tcCipher  security.Block
 
 	nwkCounter uint32
@@ -166,6 +168,11 @@ func New(r ieee802154.Radio, ext uint64, cfg Config) *Device {
 	ktk := security.KeyTransportKey(d.ktkCipher, key)
 	d.ktkCipher.SetKey(&ktk)
 	d.tcCipher.SetKey(key)
+	if cfg.TCLinkKey == nil {
+		d.ktkDist = newBlock()
+		ktk = security.KeyTransportKey(d.ktkDist, &security.DistributedLinkKey)
+		d.ktkDist.SetKey(&ktk)
+	}
 	return d
 }
 
@@ -416,6 +423,9 @@ func (d *Device) handleAPS(nh *nwk.Header, p []byte) {
 			return
 		}
 		out, err := security.Open(blk, p, n, n+an, src)
+		if err != nil && aux.KeyID == security.KeyKeyTransport && d.ktkDist != nil {
+			out, err = security.Open(d.ktkDist, p, n, n+an, src)
+		}
 		if err != nil {
 			return
 		}

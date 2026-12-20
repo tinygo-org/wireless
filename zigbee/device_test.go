@@ -457,16 +457,25 @@ func TestESPTransportKey(t *testing.T) {
 		0xa8, 0x27, 0x76, 0x41, 0xa2, 0xf1, 0x63, 0xd7, 0x65, 0x6c, 0x9d, 0x9f, 0x9d, 0x53, 0x86, 0x6a,
 		0x78, 0x6a, 0xbc, 0x10, 0x11, 0x3c, 0x37,
 	}
-	// The esp-zigbee-lib default link key is the distributed security global key.
-	key := [security.KeySize]byte{0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf}
-	d := New(&coordinator{t: t}, 0xe4b063fffe41bdfc, Config{TCLinkKey: &key})
-	d.nwkAddr = 0xae17
-	var f ieee802154.Frame
-	if err := f.Decode(raw); err != nil {
-		t.Fatal(err)
-	}
-	d.handleMAC(&f)
-	if !d.haveKey || d.tcAddr != 0x10bda3feffe807e0 {
-		t.Fatalf("have key %v trust center %x", d.haveKey, d.tcAddr)
+	// The frame is secured with the distributed security global link key.
+	for _, tc := range []struct {
+		name string
+		key  *[security.KeySize]byte
+		want bool
+	}{
+		{"default", nil, true},
+		{"distributed", &security.DistributedLinkKey, true},
+		{"za09 only", &security.DefaultTCLinkKey, false},
+	} {
+		d := New(&coordinator{t: t}, 0xe4b063fffe41bdfc, Config{TCLinkKey: tc.key})
+		d.nwkAddr = 0xae17
+		var f ieee802154.Frame
+		if err := f.Decode(append([]byte(nil), raw...)); err != nil {
+			t.Fatal(err)
+		}
+		d.handleMAC(&f)
+		if d.haveKey != tc.want || (tc.want && d.tcAddr != 0x10bda3feffe807e0) {
+			t.Errorf("%s: have key %v trust center %x", tc.name, d.haveKey, d.tcAddr)
+		}
 	}
 }

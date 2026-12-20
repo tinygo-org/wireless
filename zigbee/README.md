@@ -37,4 +37,4 @@ for {
 
 ## Example
 
-See [examples/zigbee/light](../examples/zigbee/light).
+See [examples/zigbee/light](../examples/zigbee/light) and [examples/zigbee/console](../examples/zigbee/console).

@@ -2,7 +2,11 @@
 
 package common
 
-import "tinygo.org/x/drivers/lora"
+import (
+	"time"
+
+	"tinygo.org/x/drivers/lora"
+)
 
 // do simulator setup here
 func SetupLora() (lora.Radio, error) {
@@ -19,7 +23,9 @@ func (sr *SimLoraRadio) Tx(pkt []uint8, timeoutMs uint32) error {
 	return nil
 }
 
+// Rx waits for the timeout like a radio that hears nothing.
 func (sr *SimLoraRadio) Rx(timeoutMs uint32) ([]uint8, error) {
+	time.Sleep(time.Duration(timeoutMs) * time.Millisecond)
 	return nil, nil
 }
 

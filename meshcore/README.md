@@ -65,4 +65,4 @@ Ed25519 signing needs a few KB of stack. On Cortex-M build with `-stack-size=8KB
 
 ## Example
 
-See [examples/meshcore/chat](../examples/meshcore/chat).
+See [examples/meshcore/chat](../examples/meshcore/chat) and [examples/meshcore/console](../examples/meshcore/console).

@@ -33,6 +33,10 @@ const (
 // the Zigbee Base Device Behavior specification 13-0402 section 6.3.
 var DefaultTCLinkKey = [KeySize]byte{'Z', 'i', 'g', 'B', 'e', 'e', 'A', 'l', 'l', 'i', 'a', 'n', 'c', 'e', '0', '9'}
 
+// DistributedLinkKey is the distributed security global link key from the Zigbee
+// Base Device Behavior specification 13-0402 section 6.3.
+var DistributedLinkKey = [KeySize]byte{0xd0, 0xd1, 0xd2, 0xd3, 0xd4, 0xd5, 0xd6, 0xd7, 0xd8, 0xd9, 0xda, 0xdb, 0xdc, 0xdd, 0xde, 0xdf}
+
 // AuxHeader is the auxiliary security header, section 4.5.1.
 type AuxHeader struct {
 	KeyID        uint8
